@@ -1,0 +1,14 @@
+business process analysis ethan 40% rory 60%
+functionalities Rodrigo 100%
+stakeholder analysis rory 60% zuhaib 40%
+Strategic BPMN discuss later
+function 1 BPMN and relevant forms Rodrigo 100%
+function 2 BPMN and relevant forms zuhaib 100%
+I* dependency model ethan 100%
+I* rational model rory 100%
+Sprint plan zuhaib 100%
+Github management ethan 25% rory 25% zuhaib 25% Rodrigo 25%
+ethical considerations Rodrigo 100%
+legal considerations ethan 100%
+social considerations rory 100% 
+professional considerations zuhaib 100%
