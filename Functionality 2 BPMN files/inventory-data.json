@@ -1,0 +1,432 @@
+{
+  "products": {
+    "id:P001": {
+      "productId": "P001",
+      "published": true,
+      "stock": 5,
+      "seasonStart": "2026-11-13",
+      "seasonEnd": "2027-01-21",
+      "availabilityStatus": "AVAILABLE",
+      "catalogueAvailability": "AVAILABLE",
+      "version": 11
+    }
+  },
+  "requests": {
+    "id:producer:2251799869964701": {
+      "fingerprint": "[\"producer\",\"P001\",50,\"2026-11-01\",\"2026-12-31\",null]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 50,
+        "availabilityStatus": "AVAILABLE",
+        "savedVersion": 2
+      }
+    },
+    "id:producer:6755399496746347": {
+      "fingerprint": "[\"producer\",\"P001\",0,\"2026-11-01\",\"2026-12-31\",null]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 0,
+        "availabilityStatus": "UNAVAILABLE",
+        "savedVersion": 3
+      }
+    },
+    "id:producer:2251799869977879": {
+      "fingerprint": "[\"producer\",\"P001\",100,\"2026-11-01\",\"2026-12-31\",null]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 100,
+        "availabilityStatus": "AVAILABLE",
+        "savedVersion": 4
+      }
+    },
+    "id:producer:4503599683072660": {
+      "fingerprint": "[\"producer\",\"P001\",3,\"2026-11-01\",\"2026-11-03\",null]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 3,
+        "availabilityStatus": "UNAVAILABLE",
+        "savedVersion": 5
+      }
+    },
+    "id:producer:2251799869986221": {
+      "fingerprint": "[\"producer\",\"P001\",50,\"2026-11-01\",\"2026-12-31\",null]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 50,
+        "availabilityStatus": "AVAILABLE",
+        "savedVersion": 6
+      }
+    },
+    "id:ORDER-001": {
+      "fingerprint": "[\"order\",\"P001\",null,null,null,3]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 47,
+        "availabilityStatus": "AVAILABLE",
+        "savedVersion": 7
+      }
+    },
+    "id:producer:4503599683086202": {
+      "fingerprint": "[\"producer\",\"P001\",21,\"2026-11-01\",\"2026-12-09\",null]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 21,
+        "availabilityStatus": "AVAILABLE",
+        "savedVersion": 8
+      }
+    },
+    "id:producer:6755399496769585": {
+      "fingerprint": "[\"producer\",\"P001\",78,\"2026-11-04\",\"2026-12-02\",null]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 78,
+        "availabilityStatus": "AVAILABLE",
+        "savedVersion": 9
+      }
+    },
+    "id:producer:6755399496771068": {
+      "fingerprint": "[\"producer\",\"P001\",5,\"2026-11-13\",\"2027-01-21\",null]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 5,
+        "availabilityStatus": "AVAILABLE",
+        "savedVersion": 10
+      }
+    },
+    "id:SEASON-001": {
+      "fingerprint": "[\"seasonal\",\"P001\",null,null,null,null]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 5,
+        "availabilityStatus": "AVAILABLE",
+        "savedVersion": 11
+      }
+    }
+  },
+  "audit": [
+    {
+      "at": "2026-11-29T22:26:28.652Z",
+      "requestId": "producer:2251799869864010",
+      "productId": "42",
+      "event": "REJECTED",
+      "detail": "Product not found or not published"
+    },
+    {
+      "at": "2026-11-29T22:26:28.850Z",
+      "requestId": "producer:4503599682985608",
+      "productId": "er",
+      "event": "REJECTED",
+      "detail": "Product not found or not published"
+    },
+    {
+      "at": "2026-11-29T22:26:29.031Z",
+      "requestId": "producer:6755399496665017",
+      "productId": "2168678",
+      "event": "REJECTED",
+      "detail": "Product not found or not published"
+    },
+    {
+      "at": "2026-11-29T23:29:55.142Z",
+      "requestId": "producer:2251799869964701",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 2"
+    },
+    {
+      "at": "2026-11-29T23:29:55.264Z",
+      "requestId": "producer:2251799869964701",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-11-29T23:34:58.671Z",
+      "requestId": "producer:6755399496746347",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 3"
+    },
+    {
+      "at": "2026-11-29T23:34:58.786Z",
+      "requestId": "producer:6755399496746347",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-11-29T23:39:04.872Z",
+      "requestId": "producer:2251799869977879",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 4"
+    },
+    {
+      "at": "2026-11-29T23:39:04.976Z",
+      "requestId": "producer:2251799869977879",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-11-29T23:41:14.957Z",
+      "requestId": "producer:4503599683072660",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 5"
+    },
+    {
+      "at": "2026-11-29T23:41:15.087Z",
+      "requestId": "producer:4503599683072660",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-11-29T23:42:49.801Z",
+      "requestId": "producer:6755399496755239",
+      "productId": "P001",
+      "event": "REJECTED",
+      "detail": "Stock must be a non-negative integer and season dates must be valid and ordered"
+    },
+    {
+      "at": "2026-11-29T23:44:08.672Z",
+      "requestId": "producer:4503599683075996",
+      "productId": "P999",
+      "event": "REJECTED",
+      "detail": "Product not found or not published"
+    },
+    {
+      "at": "2026-11-29T23:46:10.862Z",
+      "requestId": "producer:2251799869986221",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 6"
+    },
+    {
+      "at": "2026-11-29T23:46:10.990Z",
+      "requestId": "producer:2251799869986221",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-11-29T23:48:51.489Z",
+      "requestId": "ORDER-001",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 7"
+    },
+    {
+      "at": "2026-11-29T23:48:51.615Z",
+      "requestId": "ORDER-001",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-11-29T23:53:16.605Z",
+      "requestId": "producer:4503599683086202",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 8"
+    },
+    {
+      "at": "2026-11-29T23:53:16.725Z",
+      "requestId": "producer:4503599683086202",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-11-29T23:55:53.872Z",
+      "requestId": "producer:6755399496769585",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 9"
+    },
+    {
+      "at": "2026-11-29T23:55:54.188Z",
+      "requestId": "producer:6755399496769585",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-11-30T00:06:29.593Z",
+      "requestId": "producer:6755399496771068",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 10"
+    },
+    {
+      "at": "2026-11-30T00:06:30.060Z",
+      "requestId": "producer:6755399496771068",
+      "productId": "P001",
+      "event": "NOTIFICATION_QUEUED",
+      "detail": ""
+    },
+    {
+      "at": "2026-11-30T00:06:30.148Z",
+      "requestId": "producer:6755399496771068",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-11-30T00:09:45.333Z",
+      "requestId": "SEASON-001",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 11"
+    },
+    {
+      "at": "2026-11-30T00:09:45.533Z",
+      "requestId": "SEASON-001",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    }
+  ],
+  "notifications": {
+    "id:notice:producer:2251799869964701": {
+      "notificationId": "notice:producer:2251799869964701",
+      "requestId": "producer:2251799869964701",
+      "productId": "P001",
+      "requestType": "producer",
+      "availabilityStatus": "AVAILABLE",
+      "stock": 50,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:producer:6755399496746347": {
+      "notificationId": "notice:producer:6755399496746347",
+      "requestId": "producer:6755399496746347",
+      "productId": "P001",
+      "requestType": "producer",
+      "availabilityStatus": "UNAVAILABLE",
+      "stock": 0,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:producer:2251799869977879": {
+      "notificationId": "notice:producer:2251799869977879",
+      "requestId": "producer:2251799869977879",
+      "productId": "P001",
+      "requestType": "producer",
+      "availabilityStatus": "AVAILABLE",
+      "stock": 100,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:producer:4503599683072660": {
+      "notificationId": "notice:producer:4503599683072660",
+      "requestId": "producer:4503599683072660",
+      "productId": "P001",
+      "requestType": "producer",
+      "availabilityStatus": "UNAVAILABLE",
+      "stock": 3,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:producer:2251799869986221": {
+      "notificationId": "notice:producer:2251799869986221",
+      "requestId": "producer:2251799869986221",
+      "productId": "P001",
+      "requestType": "producer",
+      "availabilityStatus": "AVAILABLE",
+      "stock": 50,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:ORDER-001": {
+      "notificationId": "notice:ORDER-001",
+      "requestId": "ORDER-001",
+      "productId": "P001",
+      "requestType": "order",
+      "availabilityStatus": "AVAILABLE",
+      "stock": 47,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:producer:4503599683086202": {
+      "notificationId": "notice:producer:4503599683086202",
+      "requestId": "producer:4503599683086202",
+      "productId": "P001",
+      "requestType": "producer",
+      "availabilityStatus": "AVAILABLE",
+      "stock": 21,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:producer:6755399496769585": {
+      "notificationId": "notice:producer:6755399496769585",
+      "requestId": "producer:6755399496769585",
+      "productId": "P001",
+      "requestType": "producer",
+      "availabilityStatus": "AVAILABLE",
+      "stock": 78,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:producer:6755399496771068": {
+      "notificationId": "notice:producer:6755399496771068",
+      "requestId": "producer:6755399496771068",
+      "productId": "P001",
+      "requestType": "producer",
+      "availabilityStatus": "AVAILABLE",
+      "stock": 5,
+      "simulateNotificationFailure": true,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:SEASON-001": {
+      "notificationId": "notice:SEASON-001",
+      "requestId": "SEASON-001",
+      "productId": "P001",
+      "requestType": "seasonal",
+      "availabilityStatus": "AVAILABLE",
+      "stock": 5,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    }
+  }
+}
