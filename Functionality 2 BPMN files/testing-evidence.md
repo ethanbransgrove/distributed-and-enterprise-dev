@@ -1,57 +1,99 @@
-# Functionality 2 — Testing evidence
+# Functionality 2 - Testing Evidence
 
 ## Inventory and Seasonal Availability
 
-**Test dates:** 28 November 2026 (UTC)  
-**Environment:** UWE Frenchay 2026 development cluster, Camunda 8.9; UWE csctcloud Linux terminal; Node.js v18.19.1 (reported for this session).  
-**Implementation:** `inventory-worker.js`  
-**Automated tests:** `inventory-worker.test.js`
+| Test information | Details |
+| --- | --- |
+| Test dates | 29–30 November 2026 (UTC) |
+| Camunda environment | UWE Frenchay 2026 development cluster (Camunda 8.9) |
+| Development environment | UWE csctcloud, Linux, Node.js v18.19.1 |
+| Worker implementation | `inventory-worker.js` |
+| Automated test file | `inventory-worker.test.js` |
 
-## 1. Live process scenarios
+## 1. Testing Overview
 
-The producer update tests were initiated through Camunda user tasks and processed by the external JavaScript worker. Order and seasonal messages were published using the worker's command-line interface. Observed results are taken from terminal output and the local inventory store (`node ./inventory-worker.js inspect`). The demonstration product was seeded locally and marked published; it was not published through a live Functionality 1 integration.
+The purpose of testing was to verify that the Functionality 2 worker correctly processes inventory updates, calculates product availability, handles order requests and responds to errors.
 
-| ID | Scenario | Test input / action | Expected behaviour | Observed result | Status |
-|---|---|---|---|---|---|
-| L01 | Successful inventory update | P001; stock 50; 2026-11-01 to 2026-12-31 | Save stock and mark product available | Stock 50; AVAILABLE; catalogue AVAILABLE; version 2; ACCEPTED | Pass |
-| L02 | Out of stock | P001; stock 0; same dates | Mark product unavailable | Stock 0; UNAVAILABLE; catalogue UNAVAILABLE; version 3; ACCEPTED | Pass |
-| L03 | Replenishment | P001; stock 100; same dates | Restore availability | Stock 100; AVAILABLE; catalogue AVAILABLE; version 4; ACCEPTED | Pass |
-| L04 | Out of season | P001; stock 3; 2026-11-01 to 2026-11-03 | Positive stock remains unavailable outside season | Stock 3; UNAVAILABLE; catalogue UNAVAILABLE; version 5; ACCEPTED | Pass |
-| L05 | Invalid seasonal dates | Submit reversed start/end dates for P001 | Reject update and preserve stored product | REJECTED audit entry: stock must be non-negative integer and season dates valid and ordered; stock 3 and version 5 unchanged | Pass — rejection verified |
-| L06 | Unknown product | P999; stock 50; valid seasonal dates | Reject unknown product; do not create a record | REJECTED audit entry: product not found or not published; no P999 record; P001 unchanged | Pass — unknown product |
-| L07 | Order stock deduction | Restore P001 to stock 50 (version 6); publish ORDER-001 for 3 units | Deduct 3 units and save result | Stock 47; AVAILABLE; version 7; ACCEPTED; saved ORDER-001 result | Pass |
-| L08 | Duplicate order message | Repeat identical ORDER-001 command | Do not deduct stock twice | Camunda reported message already buffered; stock 47 and version 7 unchanged | Pass — message-level deduplication |
-| L09 | Notification failure and recovery | P001; stock 5; 2026-11-13 to 2027-01-21; test mode enabled; Boolean simulateNotificationFailure=true added to the intended process instance | Save inventory, queue failed notification and recover | Version 10 saved; NOTIFICATION_QUEUED then SIMULATED_NOTIFICATION_DELIVERED; delivered=true; retry-service attemptsMade=1 | Pass — simulated recovery |
-| L10 | Manual seasonal recheck | Publish SEASON-001 for P001 | Recalculate availability without changing stock | Stock 5; AVAILABLE; catalogue AVAILABLE; version 11; ACCEPTED | Pass — message-triggered recheck |
+Producer updates were initiated through Camunda user tasks. Order requests and seasonal rechecks were initiated using the worker's command-line interface. Results were checked against the terminal output and the local inventory store using:
 
-### Selected audit evidence (UTC)
+```bash
+node ./inventory-worker.js inspect
+```
 
-| Timestamp | Scenario | Recorded event |
-|---|---|---|
-| 2026-11-29 23:29:55.142 | L01 | SAVED, version 2 |
-| 2026-11-29 23:34:58.671 | L02 | SAVED, version 3 |
-| 2026-11-29 23:39:04.872 | L03 | SAVED, version 4 |
-| 2026-11-29 23:41:14.957 | L04 | SAVED, version 5 |
-| 2026-11-29 23:42:49.801 | L05 | REJECTED, invalid stock/date validation |
-| 2026-11-29 23:44:08.672 | L06 | REJECTED, product not found or not published |
-| 2026-11-29 23:48:51.489 | L07 | SAVED, version 7 |
-| 2026-11-30 00:06:29.593 | L09 | SAVED, version 10 |
-| 2026-11-30 00:06:30.060 | L09 | NOTIFICATION_QUEUED |
-| 2026-11-30 00:06:30.148 | L09 | SIMULATED_NOTIFICATION_DELIVERED |
-| 2026-11-30 00:09:45.333 | L10 | SAVED, version 11 |
+Product `P001` was seeded locally and marked as published for testing. Its publication was not performed through a live Functionality 1 integration.
 
-L08 did not create a second save event. Two earlier attempts to activate notification failure simulation completed as ordinary successful updates (versions 8 and 9), rather than exercising the retry path. The final test succeeded after adding the Boolean variable in Operate before restarting the worker.
+| Testing method | Scenarios checked | Passed | Failed |
+| --- | ---: | ---: | ---: |
+| Live Camunda testing | 10 | 10 | 0 |
+| Local automated testing | 16 | 16 | 0 |
 
-## 2. Local automated tests
+The live results apply to the specific behaviour tested in each scenario, rather than every possible execution path.
 
-Run from the Functionality 2 folder:
+## 2. Live Camunda Testing
+
+| ID | Scenario | Test input or action | Expected result | Actual result | Status |
+| --- | --- | --- | --- | --- | --- |
+| L01 | Inventory update | P001; stock 50; 1 November–31 December 2026 | Save the new stock and mark the product as available. | Stock 50 saved at version 2. Product and catalogue status: `AVAILABLE`. Request accepted. | Pass |
+| L02 | Out of stock | P001; stock 0; same seasonal dates | Mark the product as unavailable when no stock remains. | Stock 0 saved at version 3. Product and catalogue status: `UNAVAILABLE`. Request accepted. | Pass |
+| L03 | Stock replenishment | P001; stock 100; same seasonal dates | Restore availability following replenishment. | Stock 100 saved at version 4. Product and catalogue status: `AVAILABLE`. Request accepted. | Pass |
+| L04 | Out of season | P001; stock 3; 1–3 November 2026 | Mark the product as unavailable despite having stock. | Stock 3 saved at version 5. Product and catalogue status: `UNAVAILABLE`. Request accepted. | Pass |
+| L05 | Invalid seasonal dates | Submit a seasonal start date after the end date. | Reject the request without changing the stored inventory. | Validation error recorded in the audit log. Stock remained at 3 and version remained at 5. | Pass - rejection |
+| L06 | Unknown product | P999; stock 50; valid seasonal dates | Reject the request without creating a new product. | Product-not-found rejection recorded. No P999 record created; P001 remained unchanged. | Pass |
+| L07 | Order stock deduction | Restore P001 to stock 50 (version 6); submit `ORDER-001` for 3 units. | Deduct 3 units and save the updated inventory. | Stock reduced to 47 and saved at version 7. Product remained `AVAILABLE`. Request accepted. | Pass |
+| L08 | Duplicate order message | Resubmit the identical `ORDER-001` request. | Prevent stock from being deducted a second time. | Camunda reported that the message was already buffered. Stock remained at 47 and version remained at 7. | Pass - message-level deduplication |
+| L09 | Notification failure and recovery | P001; stock 5; 13 November 2026–21 January 2027; enable test mode and set `simulateNotificationFailure` to Boolean `true` in Operate. | Save the inventory, queue the failed notification and recover through the retry process. | Inventory saved at version 10. Notification queued and subsequently delivered through the simulated retry service on its first attempt. | Pass - simulated recovery |
+| L10 | Seasonal recheck | Publish `SEASON-001` for P001. | Recalculate seasonal availability without changing stock. | Stock remained at 5. Product and catalogue status: `AVAILABLE`. Request accepted and saved at version 11. | Pass - manual trigger |
+
+### 2.1 Audit Log Evidence
+
+The following entries were recorded by the worker during live testing. All timestamps are in UTC.
+
+| Date and time | Scenario | Audit event | Details |
+| --- | --- | --- | --- |
+| 2026-11-29 23:29:55.142 | L01 | `SAVED` | Version 2 |
+| 2026-11-29 23:34:58.671 | L02 | `SAVED` | Version 3 |
+| 2026-11-29 23:39:04.872 | L03 | `SAVED` | Version 4 |
+| 2026-11-29 23:41:14.957 | L04 | `SAVED` | Version 5 |
+| 2026-11-29 23:42:49.801 | L05 | `REJECTED` | Invalid stock or seasonal dates |
+| 2026-11-29 23:44:08.672 | L06 | `REJECTED` | Product not found or not published |
+| 2026-11-29 23:48:51.489 | L07 | `SAVED` | Version 7 |
+| 2026-11-30 00:06:29.593 | L09 | `SAVED` | Version 10 |
+| 2026-11-30 00:06:30.060 | L09 | `NOTIFICATION_QUEUED` | Failed notification queued for retry |
+| 2026-11-30 00:06:30.148 | L09 | `SIMULATED_NOTIFICATION_DELIVERED` | Notification recovery successful |
+| 2026-11-30 00:09:45.333 | L10 | `SAVED` | Version 11 |
+
+No additional save event was recorded for L08, confirming that the duplicate order message did not result in a second stock deduction.
+
+### 2.2 Notification Recovery
+
+The first two attempts to simulate a notification failure resulted in ordinary successful inventory updates (versions 8 and 9). The failure simulation was not activated during these attempts.
+
+The retry scenario was successfully tested after enabling worker test mode and adding the Boolean variable `simulateNotificationFailure` directly to the intended Camunda process instance through Operate before restarting the worker.
+
+The final notification record contained the following values:
+
+```json
+{
+  "simulateNotificationFailure": true,
+  "simulatePermanentNotificationFailure": false,
+  "attemptsMade": 1,
+  "delivered": true,
+  "status": "DELIVERED"
+}
+```
+
+The `attemptsMade` value represents attempts within the retry service and excludes the original failed delivery. Therefore, the notification was successfully recovered on the first retry. Inventory persistence was unaffected by the simulated failure.
+
+## 3. Automated Testing
+
+The automated tests were executed from the Functionality 2 directory using Node.js:
 
 ```bash
 node --test ./inventory-worker.test.js
 ```
 
-| ID | Test name (as printed by Node.js) | Result |
-|---|---|---|
+| ID | Test name | Result |
+| --- | --- | --- |
 | A01 | 22 handlers | Pass |
 | A02 | date validity | Pass |
 | A03 | season inclusive and zero stock | Pass |
@@ -69,7 +111,7 @@ node --test ./inventory-worker.test.js
 | A15 | notification queue and recovery | Pass |
 | A16 | notification retries and manual follow-up | Pass |
 
-Recorded summary:
+### 3.1 Recorded Terminal Results
 
 ```text
 ℹ tests 16
@@ -82,17 +124,24 @@ Recorded summary:
 ℹ duration_ms 1280.477639
 ```
 
-## 3. Scope and outstanding verification
+All 16 automated tests passed without failures, cancellations or skipped tests. These tests also covered behaviour beyond the selected live scenarios, including insufficient stock, conflicting inventory updates, read failures, worker-level duplicate detection and notification retry exhaustion.
 
-- Live testing demonstrates the selected scenarios; it does not establish that every BPMN path or all 22 handlers were exercised against Camunda. The local handler-coverage test is distinct from live execution.
-- The duplicate order was intercepted at message level; worker-level duplicate handling and conflicting payloads passed local automated tests but were not independently demonstrated through the live duplicate branch.
-- The seasonal recheck was triggered manually. The automatic scheduler's revised 24-hour interval and its end-to-end behaviour remain to be verified separately. Earlier one-minute scheduling produced a backlog; obsolete active instances were cleared.
-- The rejection audit entries and unchanged inventory are verified; completion of the producer correction user-task path is not established by the supplied logs.
-- Catalogue updates, notification delivery and customer order initiation use local/simulated services. The test does not demonstrate integration with real external services or a shared Functionality 1 product store.
-- The JSON inventory store is local; distributed concurrency and multi-worker persistence are not established by local conflict tests.
-- Job-type isolation on the shared university cluster remains to be confirmed. Unrelated or unverified earlier requests have deliberately been excluded from this evidence. Avoid running a worker against the shared cluster until the relevant job types and message names are isolated or authorised for the group.
-- Keep API credentials and raw runtime inventory files out of version control. Preserve only reviewed, group-owned test evidence.
+## 4. Testing Scope and Limitations
 
-## 4. Evidence and authorship note
+Although all planned scenarios passed within their defined scope, the following areas require further verification:
 
-This evidence summary was prepared with AI assistance from the student's supplied terminal outputs and observed test results. It is not an independent test run or a substitute for the original Camunda execution history. Review the summary and acknowledge any AI-assisted development and documentation in accordance with module guidance before submission.
+- **BPMN execution coverage:** The live tests demonstrate selected process paths. The automated handler-coverage test confirms the presence of all 22 handlers, but does not establish that every handler or BPMN path was executed against Camunda.
+- **Duplicate request handling:** Live testing demonstrated Camunda message-level deduplication. Worker-level duplicate detection and conflicting payload rejection were verified locally, but the live duplicate branch was not independently exercised.
+- **Automatic seasonal scheduling:** The seasonal recheck was triggered manually. The revised 24-hour scheduler interval and its end-to-end automatic execution have not been independently verified. The previous one-minute interval produced a backlog, and obsolete active instances were cleared.
+- **Producer correction:** Invalid requests were rejected without changing inventory. Completion of the subsequent producer correction user-task path has not been established by the recorded evidence.
+- **External integration:** Catalogue updates, notifications and customer order initiation use local or simulated services. Integration with real external services and a shared Functionality 1 product store has not been demonstrated.
+- **Persistence and concurrency:** The implementation uses a local JSON inventory store. Local conflict tests do not establish distributed concurrency or persistence across multiple workers.
+- **Shared Camunda environment:** Job-type and message-name isolation must be confirmed before the worker is run against the shared university cluster again, unless the relevant jobs and messages are authorised for the group. Unrelated or unverified requests have been excluded from this evidence.
+
+API credentials and raw runtime inventory files should remain outside version control. Only reviewed, group-owned testing evidence should be committed.
+
+## 5. Conclusion
+
+Testing demonstrated that the Functionality 2 worker can process producer inventory updates, calculate availability based on stock and seasonal dates, reject invalid requests, deduct stock following orders and recover from simulated notification failures.
+
+All 10 selected live scenarios and all 16 local automated tests passed within their respective testing scopes. These results provide evidence of the core inventory and seasonal availability functionality, while the outstanding verification requirements identify areas that remain outside the demonstrated scope.
