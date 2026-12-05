@@ -1,9 +1,3 @@
-/**
- * Camunda SaaS worker for the Marketplace BPMN.
- * Authenticates via OAuth 2.0 client credentials and polls the SaaS REST API.
- */
-
-// ── Configuration ──────────────────────────────────────────────────────────
 const CAMUNDA_CLIENT_ID = process.env.CAMUNDA_CLIENT_ID;
 const CAMUNDA_CLIENT_SECRET = process.env.CAMUNDA_CLIENT_SECRET;
 const CAMUNDA_OAUTH_URL =
@@ -22,14 +16,24 @@ if (!CAMUNDA_CLIENT_ID || !CAMUNDA_CLIENT_SECRET) {
 }
 
 const API_BASE = `${CAMUNDA_REST_ADDRESS}/v2`;
-const WORKER_NAME = 'marketplace-saas-worker';
+const WORKER_NAME = 'marketplace-saas-worker-debug';
 const POLL_TIMEOUT_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 1_000;
 const MAX_JOBS = 5;
+const MESSAGE_CORRELATION_ATTEMPTS = 25;
+const MESSAGE_CORRELATION_INTERVAL_MS = 500;
 
-// ── OAuth token management ─────────────────────────────────────────────────
+//OAuth token management
 let cachedToken = null;
 let tokenExpiresAt = 0;
+
+class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
 
 async function getAccessToken() {
   // Refresh if token is missing or will expire within 30 seconds
@@ -76,7 +80,7 @@ async function authHeaders() {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// ── HTTP helpers (now OAuth-aware) ─────────────────────────────────────────
+//HTTP helpers
 async function post(path, body, retryOn401 = true) {
   const response = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
@@ -84,7 +88,6 @@ async function post(path, body, retryOn401 = true) {
     body: JSON.stringify(body ?? {}),
   });
 
-  // If token was rejected, force a refresh and retry once
   if (response.status === 401 && retryOn401) {
     cachedToken = null;
     tokenExpiresAt = 0;
@@ -106,14 +109,14 @@ async function post(path, body, retryOn401 = true) {
       typeof responseBody === 'string'
         ? responseBody
         : JSON.stringify(responseBody);
-    throw new Error(
-      `${response.status} ${response.statusText} for ${path}: ${detail}`
+    throw new ApiError(
+      `${response.status} ${response.statusText} for ${path}: ${detail}`, response.status
     );
   }
   return responseBody;
 }
 
-// ── Message publishing (unchanged logic) ───────────────────────────────────
+//Message publishing
 async function publishBpmnMessage(name, variables, extraVariables = {}) {
   const listingId = variables?.listingId;
   if (
@@ -137,9 +140,140 @@ async function publishBpmnMessage(name, variables, extraVariables = {}) {
   );
 }
 
-// ── Validation (unchanged) ─────────────────────────────────────────────────
+
+async function correlateBpmnMessage(
+  name,
+  variables,
+  extraVariables = {}
+) {
+  const listingId = variables?.listingId;
+
+  if (
+    listingId === undefined ||
+    listingId === null ||
+    String(listingId).trim() === ''
+  ) {
+    throw new Error(
+      `Cannot correlate '${name}': listingId is missing.`
+    );
+  }
+
+  const correlationKey = String(listingId);
+
+  const message = {
+    name,
+    correlationKey,
+    variables: {
+      ...variables,
+      ...extraVariables,
+    },
+  };
+
+  let lastError;
+
+  for (
+    let attempt = 1;
+    attempt <= MESSAGE_CORRELATION_ATTEMPTS;
+    attempt++
+  ) {
+    try {
+      const result = await post(
+        '/messages/correlation',
+        message
+      );
+
+      console.log(
+        `[message] CORRELATED '${name}' ` +
+        `for listingId=${correlationKey}. ` +
+        `Process instance: ${result?.processInstanceKey || 'confirmed'}`
+      );
+
+      return result;
+
+    } catch (error) {
+      lastError = error;
+
+      const retryable =
+        error instanceof ApiError &&
+        [404, 500, 503].includes(error.status);
+
+      if (
+        !retryable ||
+        attempt === MESSAGE_CORRELATION_ATTEMPTS
+      ) {
+        break;
+      }
+
+      console.log(
+        `[message] Waiting for '${name}' subscription. ` +
+        `Attempt ${attempt}/${MESSAGE_CORRELATION_ATTEMPTS}`
+      );
+
+      await sleep(MESSAGE_CORRELATION_INTERVAL_MS);
+    }
+  }
+
+  throw new Error(
+    `Message '${name}' could not be correlated for listingId ` +
+    `${correlationKey}. Last error: ${lastError?.message}`
+  );
+}
+
+// Validation
+
+function hasRequiredValue(value) {
+  if (value === undefined || value === null) return false;
+
+  if (Array.isArray(value)) {
+    return value.some(
+      item =>
+        item !== undefined &&
+        item !== null &&
+        String(item).trim() !== ''
+    );
+  }
+
+  if (typeof value === 'string') {
+    return value.trim() !== '';
+  }
+
+  if (typeof value === 'boolean') {
+    return value;
+  }
+
+  if (typeof value === 'object') {
+    return Object.keys(value).length > 0;
+  }
+
+  return true;
+}
+
+// Bristol postcode districts
+const BRISTOL_POSTCODE_DISTRICTS = new Set([
+  '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11',
+  '13', '14', '15', '16',
+  '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
+  '30', '31', '32', '34', '35', '36', '37',
+  '39', '40', '41', '48', '49'
+]);
+
+function isValidBristolPostcode(value) {
+  if (typeof value !== 'string') return false;
+
+  const postcode = value.toUpperCase().replace(/\s+/g, '');
+
+  const match = postcode.match(/^BS(\d{1,2})(\d[A-Z]{2})$/);
+
+  if (!match) return false;
+
+  return BRISTOL_POSTCODE_DISTRICTS.has(match[1]);
+}
+
 function validateListing(v) {
+
   const errors = [];
+
+  // Required fields
   const required = [
     ['productName', 'Product name'],
     ['description', 'Description'],
@@ -149,54 +283,90 @@ function validateListing(v) {
     ['farmOrigin', 'Farm origin'],
     ['farmPostcode', 'Farm postcode'],
     ['bestBeforeDate', 'Best-before date'],
+    ['allergens', 'Allergens']
   ];
 
   for (const [key, label] of required) {
-    if (
-      v[key] === undefined ||
-      v[key] === null ||
-      String(v[key]).trim() === ''
-    ) {
-      errors.push(`${label} is required.`);
+    if (!hasRequiredValue(v[key])) {
+      errors.push(
+        key === 'allergens'
+          ? 'You must select at least one allergens option.'
+          : `${label} is required.`
+      );
     }
   }
 
+  // Price validation
   const price = Number(v.price);
+
   if (!Number.isFinite(price) || price <= 0) {
     errors.push('Price must be greater than £0.');
   }
 
+  // Quantity validation
   const quantity = Number(v.quantity);
+
   if (!Number.isFinite(quantity) || quantity <= 0) {
     errors.push('Available quantity must be greater than 0.');
   }
 
+  // Date validation
   const start = Date.parse(v.availabilityStart);
   const end = Date.parse(v.availabilityEnd);
-  if (Number.isFinite(start) && Number.isFinite(end) && end < start) {
+  const bestBefore = Date.parse(v.bestBeforeDate);
+
+  if (v.availabilityStart && !Number.isFinite(start)) {
+    errors.push('Availability start must be a valid date.');
+  }
+
+  if (v.availabilityEnd && !Number.isFinite(end)) {
+    errors.push('Availability end must be a valid date.');
+  }
+
+  if (v.bestBeforeDate && !Number.isFinite(bestBefore)) {
+    errors.push('Best-before date must be a valid date.');
+  }
+
+  // Availability end must not be before availability start
+  if (
+    Number.isFinite(start) &&
+    Number.isFinite(end) &&
+    end < start
+  ) {
     errors.push(
       'Availability end must be on or after availability start.'
     );
   }
 
-  const bestBefore = Date.parse(v.bestBeforeDate);
+  // Best-before date must be strictly AFTER availability end
   if (
-    Number.isFinite(start) &&
+    Number.isFinite(end) &&
     Number.isFinite(bestBefore) &&
-    bestBefore <= start
+    bestBefore <= end
   ) {
     errors.push(
-      'Best-before date has to be after availability start date.'
+      'Best-before date has to be after availability end date.'
     );
   }
 
+  // Bristol postcode validation
+  if (
+    hasRequiredValue(v.farmPostcode) &&
+    !isValidBristolPostcode(String(v.farmPostcode).trim())
+  ) {
+    errors.push(
+      'Farm postcode must be a valid full postcode in the Bristol (BS) postcode area.'
+    );
+  }
+
+  // IMPORTANT: Return the validation result
   return {
     isValid: errors.length === 0,
-    validationErrors: errors.join('\n'),
+    validationErrors: errors.join('\n')
   };
 }
 
-// ── Job handlers (unchanged logic) ─────────────────────────────────────────
+//Job handlers
 async function runMockHandler(type, job) {
   const v = job.variables || {};
   let outputVariables = {};
@@ -208,21 +378,43 @@ async function runMockHandler(type, job) {
       });
       break;
 
-    case 'validate-product-data':
+    case 'validate-product-data': {
       outputVariables = validateListing(v);
+      // Ensure the validation function returned a valid result
+      if (
+        !outputVariables ||
+        typeof outputVariables.isValid !== 'boolean'
+      ) {
+        throw new Error(
+          'Product validation did not return a valid result.'
+        );
+      }
+
       console.log(
         `  Listing validation: ${
           outputVariables.isValid ? 'valid' : 'invalid'
         }`
       );
-      if (outputVariables.validationErrors)
+
+      if (outputVariables.validationErrors) {
         console.log(
           `  ${outputVariables.validationErrors.replace(/\n/g, ' | ')}`
         );
-      break;
+      }
 
+      break;
+    }
     case 'send-validation-errors':
-      await publishBpmnMessage('Correction request', v);
+      await correlateBpmnMessage(
+        'Correction request',
+        v,
+        {
+          isValid: false,
+          validationErrors:
+            v.validationErrors ||
+            'Please correct the submitted product data.'
+        }
+      );
       break;
 
     case 'verify-organic-certificate': {
@@ -240,25 +432,100 @@ async function runMockHandler(type, job) {
       break;
     }
 
-    case 'notify-producer-certificate-invalid':
-      await publishBpmnMessage('Certificate problem', v);
+    case 'notify-producer-certificate-invalid': {
+      const certificateId = String(
+        v.certificateId || ''
+      ).trim();
+
+      await correlateBpmnMessage(
+        'Certificate problem',
+        v,
+        {
+          certificateId,
+          verificationMessage:
+            `The certificate ID '${certificateId || '(empty)'}' could not be verified. ` +
+            'Enter a valid certificate ID or withdraw the organic claim.'
+        }
+      );
+
       break;
+    }
 
     case 'publish-corrected-product-listing':
-      await publishBpmnMessage('Corrected product listing', v);
+      await correlateBpmnMessage(
+        'Corrected product listing',
+        v
+      );
       break;
 
-    case 'publish-certificate-decision':
-      await publishBpmnMessage('Producer certificate decision', v);
-      break;
+    case 'publish-certificate-decision': {
+      const certAction = String(
+        v.certAction || ''
+      ).trim().toUpperCase();
 
-    case 'publish-product':
-      outputVariables = { cataloguePublished: true };
-      console.log('  Mock catalogue publication completed.');
-      break;
+      if (!['RECHECK', 'WITHDRAW'].includes(certAction)) {
+        throw new Error(
+          `certAction must be RECHECK or WITHDRAW; received '${v.certAction}'.`
+        );
+      }
 
+      await correlateBpmnMessage(
+        'Producer certificate decision',
+        v,
+        {
+          certificateId: v.certificateId,
+          certAction
+        }
+      );
+
+      break;
+    }
+
+    case 'publish-product': {
+      const listingId = String(v.listingId || '').trim();
+
+      if (!listingId) {
+        throw new Error(
+          'Cannot publish product: listingId is missing.'
+        );
+      }
+
+      // Get the product information from the current Camunda process variables.
+      const organicClaim =
+        v.organicClaim === true ||
+        ['true', 'yes', '1'].includes(
+          String(v.organicClaim).toLowerCase()
+        );
+
+      const certificateValid =
+        v.certificateValid === true;
+
+      // Simulate successful publication in the catalogue.
+      outputVariables = {
+        cataloguePublished: true,
+        listingStatus: 'PUBLISHED',
+        publicationStatus: 'PUBLISHED',
+        catalogueReference: `CAT-${listingId}`,
+        organicBadge: organicClaim && certificateValid,
+        publishedAt: new Date().toISOString()
+      };
+
+      console.log(
+        `[catalogue] Product published successfully: ${listingId}`
+      );
+
+      break;
+    }
     case 'notify-producer-published':
-      await publishBpmnMessage('Listing published notice', v);
+      await correlateBpmnMessage(
+        'Listing published notice',
+        v,
+        {
+          cataloguePublished: true,
+          publicationStatus: 'PUBLISHED',
+          publishedAt: new Date().toISOString()
+        }
+      );
       break;
 
     case 'save-listing-as-draft':
@@ -283,7 +550,7 @@ async function runMockHandler(type, job) {
   console.log(`  Completed job ${job.jobKey} (${type})`);
 }
 
-// ── Polling (now OAuth-aware) ──────────────────────────────────────────────
+//Polling
 async function pollJobType(type) {
   while (true) {
     try {
