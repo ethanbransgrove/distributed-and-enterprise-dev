@@ -220,7 +220,6 @@ async function correlateBpmnMessage(
 }
 
 // Validation
-
 function hasRequiredValue(value) {
   if (value === undefined || value === null) return false;
 
@@ -338,7 +337,6 @@ function validateListing(v) {
     );
   }
 
-  // Best-before date must be strictly AFTER availability end
   if (
     Number.isFinite(end) &&
     Number.isFinite(bestBefore) &&
@@ -359,7 +357,6 @@ function validateListing(v) {
     );
   }
 
-  // IMPORTANT: Return the validation result
   return {
     isValid: errors.length === 0,
     validationErrors: errors.join('\n')
