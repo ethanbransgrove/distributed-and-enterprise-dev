@@ -1,123 +1,767 @@
 'use strict';
-// Functionality 2: educational Camunda 8 SaaS worker, Node 22+, no packages.
-// Local JSON is a prototype data store. Only ONE worker process may write it.
+
+// Functionality 2: Inventory and Seasonal Availability.
+// Uses Node.js built-in modules; no npm packages are required.
+// Catalogue updates and notifications are local simulations.
+// Only ONE worker process may write to the local JSON inventory store.
+
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const file = path.resolve(process.env.INVENTORY_STORE || path.join(__dirname, 'inventory-data.json'));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const today = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/London', year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const clean = v => typeof v === 'string' ? v.trim() : '';
-const dateOK = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0,10) === d;
-const stockOK = n => Number.isSafeInteger(n) && n >= 0;
-const avail = (stock,start,end,day=today()) => stock > 0 && start <= day && day <= end ? 'AVAILABLE' : 'UNAVAILABLE';
-const blank = () => ({products:{}, requests:{}, audit:[], notifications:{}});
-function read() { return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file,'utf8')) : blank(); }
-function write(s) { const tmp = `${file}.${randomUUID()}.tmp`; fs.writeFileSync(tmp, JSON.stringify(s,null,2), {mode:0o600}); fs.renameSync(tmp,file); }
-function tx(fn) { const s=read(); const out=fn(s); write(s); return out; } // synchronous read/check/write, single process only
-const key = id => `id:${id}`; // avoids special object-property names
-function log(s,v,event,detail='') { s.audit.push({at:new Date().toISOString(), requestId:v.requestId||null, productId:v.productId||null,event,detail}); }
-class BusinessError extends Error { constructor(code,message){super(message);this.code=code;} }
-const demo = (v,flag) => process.env.INVENTORY_TEST_MODE==='1' && v[flag]===true;
-function prepare(v,j,type){
-  const producer=type==='producer';
-  const productId=clean(producer ? v.textfield_oq64wa : v.productId);
-  return {requestType:type,producerUpdate:producer,productId,
-    requestId:producer ? `producer:${j.jobKey}` : clean(v.requestId)||`missing:${j.jobKey}`,
-    missingRequestId:!producer&&!clean(v.requestId),
-    requestedStock:producer ? v.number_qyo7kp??null : null,
-    requestedStart:producer ? v.datetime_hjmfum??null : null,
-    requestedEnd:producer ? v.datetime_06m6mr??null : null,
-    orderQuantity:type==='order' ? v.quantity??v.orderQuantity??null : null,
-    rejectionReason:'',saved:false,alreadyProcessed:false};
+
+// Configuration
+const INVENTORY_FILE = path.resolve(
+  process.env.INVENTORY_STORE || path.join(__dirname, 'inventory-data.json')
+);
+
+const WORKER_NAME = 'inventory-saas-worker';
+const JOB_TIMEOUT_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 20_000;
+const MESSAGE_TTL_MS = 300_000;
+
+// Validation and availability helpers
+const sleep = ms => new Promise((resolve) => setTimeout(resolve, ms));
+
+function today() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/London',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
 }
-function fingerprint(v){return JSON.stringify([v.requestType,v.productId,v.requestedStock,v.requestedStart,v.requestedEnd,v.orderQuantity]);}
-function getProduct(s,v){return s.products[key(v.productId)]||null;}
-function result(v,reason){return {requestStatus:'REJECTED',rejectionReason:reason||v.rejectionReason||'Invalid request'};}
-function audit(v,event,detail=''){tx(s=>log(s,v,event,detail));}
-function notification(v){return {notificationId:`notice:${v.requestId}`,requestId:v.requestId,productId:v.productId,requestType:v.requestType,availabilityStatus:v.availabilityStatus,stock:v.newStock, simulateNotificationFailure:v.simulateNotificationFailure===true,simulatePermanentNotificationFailure:v.simulatePermanentNotificationFailure===true};}
-function delivery(v,initial=false){
-  return tx(s=>{
-    const id=clean(v.notificationId); if(!id) throw Error('Missing notificationId');
-    const n=s.notifications[key(id)]; if(!n) throw Error('Notification not in local outbox');
-    const next=initial?1:Number(v.attemptsMade||0)+1;
-    // Re-activation of the same attempt must not repeat the side effect.
-    if(n.attemptsMade>=next || n.delivered) return {attemptsMade:n.attemptsMade,maxAttempts:3,delivered:n.delivered};
-    const delivered=!demo(n,'simulatePermanentNotificationFailure');
-    n.attemptsMade=next;n.delivered=delivered;n.status=delivered?'DELIVERED':'PENDING';
-    log(s,n,delivered?'SIMULATED_NOTIFICATION_DELIVERED':'SIMULATED_NOTIFICATION_FAILED');
-    return {attemptsMade:next,maxAttempts:3,delivered};
+
+function clean(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function dateOK(date) {
+  return (
+    typeof date === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    !Number.isNaN(Date.parse(date)) &&
+    new Date(date).toISOString().slice(0, 10) === date
+  );
+}
+
+function stockOK(quantity) {
+  return Number.isSafeInteger(quantity) && quantity >= 0;
+}
+
+function avail(stock, start, end, day = today()) {
+  return stock > 0 && start <= day && day <= end
+    ? 'AVAILABLE'
+    : 'UNAVAILABLE';
+}
+
+// Local inventory storage
+function blank() {
+  return { products: {}, requests: {}, audit: [], notifications: {} };
+}
+
+function read() {
+  return fs.existsSync(INVENTORY_FILE) 
+  ? JSON.parse(fs.readFileSync(INVENTORY_FILE,'utf8')) 
+  : blank(); 
+}
+
+function write(store) {
+  const temporaryFile = `${INVENTORY_FILE}.${randomUUID()}.tmp`; 
+  fs.writeFileSync(temporaryFile, JSON.stringify(store,null,2), {
+    mode:0o600
+  }); 
+  fs.renameSync(temporaryFile,INVENTORY_FILE); 
+}
+
+function transaction(updateStore) {
+  // Synchronous read/check/write within this process only.
+  // This is not a database transaction or a lock between multiple workers.
+  const store = read();
+  const output = updateStore(store);
+  write(store);
+  return output;
+}
+
+function key(id) {
+  // Prefix IDs so they cannot match special object-property names.
+  return `id:${id}`;
+}
+
+function log(store, variables, event, detail = '') {
+  store.audit.push({
+    at: new Date().toISOString(),
+    requestId: variables.requestId || null,
+    productId: variables.productId || null,
+    event,
+    detail
   });
 }
+
+function audit(variables, event, detail = '') {
+  transaction((store) => log(store, variables, event, detail));
+}
+
+// Business errors are reported to Camunda's BPMN error boundary events.
+class BusinessError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function simulationEnabled(variables, flag) {
+  return process.env.INVENTORY_TEST_MODE === '1' && variables[flag] === true;
+}
+
+// Request preparation
+function prepare(variables, job, requestType) {
+  const producerUpdate = requestType === 'producer';
+  const productId = clean(
+    producerUpdate ? variables.textfield_oq64wa : variables.productId
+  );
+
+  // These form keys must match the existing Camunda form exactly.
+  return {
+    requestType,
+    producerUpdate,
+    productId,
+    requestId: producerUpdate
+      ? `producer:${job.jobKey}`
+      : clean(variables.requestId) || `missing:${job.jobKey}`,
+    missingRequestId: !producerUpdate && !clean(variables.requestId),
+    requestedStock: producerUpdate ? variables.number_qyo7kp ?? null : null,
+    requestedStart: producerUpdate ? variables.datetime_hjmfum ?? null : null,
+    requestedEnd: producerUpdate ? variables.datetime_06m6mr ?? null : null,
+    orderQuantity: requestType === 'order'
+      ? variables.quantity ?? variables.orderQuantity ?? null
+      : null,
+    rejectionReason: '',
+    saved: false,
+    alreadyProcessed: false
+  };
+}
+
+function fingerprint(variables) {
+  // The same request ID must always describe the same requested change.
+  return JSON.stringify([
+    variables.requestType,
+    variables.productId,
+    variables.requestedStock,
+    variables.requestedStart,
+    variables.requestedEnd,
+    variables.orderQuantity
+  ]);
+}
+
+function getProduct(store, variables) {
+  return store.products[key(variables.productId)] || null;
+}
+
+function rejectedResult(variables, reason) {
+  return {
+    requestStatus: 'REJECTED',
+    rejectionReason: reason || variables.rejectionReason || 'Invalid request'
+  };
+}
+
+// Simulated notification helpers
+function notification(variables) {
+  return {
+    notificationId: `notice:${variables.requestId}`,
+    requestId: variables.requestId,
+    productId: variables.productId,
+    requestType: variables.requestType,
+    availabilityStatus: variables.availabilityStatus,
+    stock: variables.newStock,
+    simulateNotificationFailure: variables.simulateNotificationFailure === true,
+    simulatePermanentNotificationFailure:
+      variables.simulatePermanentNotificationFailure === true
+  };
+}
+
+function delivery(variables, initial = false) {
+  return transaction((store) => {
+    const notificationId = clean(variables.notificationId);
+    if (!notificationId) {
+      throw Error('Missing notificationId');
+    }
+
+    const notice = store.notifications[key(notificationId)];
+    if (!notice) {
+      throw Error('Notification not in local outbox');
+    }
+
+    const nextAttempt = initial ? 1 : Number(variables.attemptsMade || 0) + 1;
+
+    // Reactivating the same attempt must not repeat its side effect.
+    if (notice.attemptsMade >= nextAttempt || notice.delivered) {
+      return {
+        attemptsMade: notice.attemptsMade,
+        maxAttempts: 3,
+        delivered: notice.delivered
+      };
+    }
+
+    const delivered = !simulationEnabled(notice, 'simulatePermanentNotificationFailure');
+    notice.attemptsMade = nextAttempt;
+    notice.delivered = delivered;
+    notice.status = delivered ? 'DELIVERED' : 'PENDING';
+
+    log(store, notice, delivered
+      ? 'SIMULATED_NOTIFICATION_DELIVERED'
+      : 'SIMULATED_NOTIFICATION_FAILED');
+
+    return { attemptsMade: nextAttempt, maxAttempts: 3, delivered };
+  });
+}
+
+// Job handlers
+// Each key is an existing BPMN job type. Returned properties become variables.
+// Keep the handler map so the local tests can exercise each job independently.
 const handlers = {
-  'prepare-producer-request':(v,j)=>prepare(v,j,'producer'),
-  'prepare-order-request':(v,j)=>prepare(v,j,'order'),
-  'prepare-seasonal-recheck':(v,j)=>prepare(v,j,'seasonal'),
-  'load-product-and-previous-result':v=>{
-    if(demo(v,'simulateReadFailure')) throw new BusinessError('READ_FAILED','Simulated read failure');
-    let s; try{s=read();}catch(e){throw new BusinessError('READ_FAILED','Cannot read inventory store');}
-    const prior=s.requests[key(v.requestId)]; const p=getProduct(s,v);
-    return {alreadyProcessed:!!prior&&prior.fingerprint===fingerprint(v),requestIdConflict:!!prior&&prior.fingerprint!==fingerprint(v),loadedProduct:p,expectedVersion:p?.version??null,previousResult:prior?.result??null};
+  // Convert producer forms, order messages and seasonal messages into requests.
+  'prepare-producer-request': (variables, job) => prepare(variables, job, 'producer'),
+  'prepare-order-request': (variables, job) => prepare(variables, job, 'order'),
+  'prepare-seasonal-recheck': (variables, job) => prepare(variables, job, 'seasonal'),
+
+  'load-product-and-previous-result': (variables) => {
+    if (simulationEnabled(variables, 'simulateReadFailure')) {
+      throw new BusinessError('READ_FAILED', 'Simulated read failure');
+    }
+
+    let store;
+    try {
+      store = read();
+    } catch (error) {
+      throw new BusinessError('READ_FAILED', 'Cannot read inventory store');
+    }
+
+    const previous = store.requests[key(variables.requestId)];
+    const product = getProduct(store, variables);
+
+    return {
+      alreadyProcessed: !!previous && previous.fingerprint === fingerprint(variables),
+      requestIdConflict: !!previous && previous.fingerprint !== fingerprint(variables),
+      loadedProduct: product,
+      expectedVersion: product?.version ?? null,
+      previousResult: previous?.result ?? null
+    };
   },
-  'return-previous-result':v=>({...(v.previousResult||{}),alreadyProcessed:true}),
-  'record-read-failure':v=>{try{audit(v,'READ_FAILED');}catch(e){console.error('Could not persist read failure:',e.message);}return {requestStatus:'RETRY_REQUIRED',rejectionReason:'Inventory read failed'};},
-  'check-product-publication':v=>({published:v.loadedProduct?.published===true,rejectionReason:v.loadedProduct?.published===true?'':'Product not found or not published'}),
-  'stock-and-dates-validation':v=>{
-    const p=v.loadedProduct; let n=v.requestedStock,a=v.requestedStart,b=v.requestedEnd;let reason='';
-    if(v.requestIdConflict) reason='Request ID already used for different data';
-    else if(v.missingRequestId) reason='Automated request requires a request ID';
-    else if(!p||!p.published) reason='Product not published';
-    else if(v.requestType==='order') {n=p.stock-v.orderQuantity;a=p.seasonStart;b=p.seasonEnd;if(!stockOK(v.orderQuantity)||v.orderQuantity===0)reason='Order quantity must be a positive integer';else if(avail(p.stock,a,b)!=='AVAILABLE')reason='Product unavailable';else if(n<0)reason='Insufficient stock';}
-    else if(v.requestType==='seasonal'){n=p.stock;a=p.seasonStart;b=p.seasonEnd;}
-    if(!reason&&(!stockOK(n)||!dateOK(a)||!dateOK(b)||a>b)) reason='Stock must be a non-negative integer and season dates must be valid and ordered';
-    return {validUpdate:!reason,rejectionReason:reason,newStock:stockOK(n)?n:null,newSeasonStart:a??null,newSeasonEnd:b??null};
+
+  'return-previous-result': (variables) => ({
+    ...(variables.previousResult || {}),
+    alreadyProcessed: true
+  }),
+
+  'record-read-failure': (variables) => {
+    try {
+      audit(variables, 'READ_FAILED');
+    } catch (error) {
+      console.error('Could not persist read failure:', error.message);
+    }
+    return {
+      requestStatus: 'RETRY_REQUIRED',
+      rejectionReason: 'Inventory read failed'
+    };
   },
-  'reject-update-and-return-reason':v=>{audit(v,'REJECTED',v.rejectionReason);return result(v);},
-  'send-validation-feedback-to-producer':v=>({validationFeedback:v.rejectionReason,requestStatus:'CORRECTION_REQUIRED'}),
-  'reject-automated-request-and-return-reason':v=>result(v),
-  'check-stock-and-season':v=>({availabilityStatus:avail(v.newStock,v.newSeasonStart,v.newSeasonEnd)}),
-  'save-stock-status-and-audit-entry':v=>{
-    try{return tx(s=>{
-      const prior=s.requests[key(v.requestId)];
-      if(prior){if(prior.fingerprint!==fingerprint(v))throw new BusinessError('UPDATE_CONFLICT','Request ID reused');return prior.result;}
-      const p=getProduct(s,v);
-      if(demo(v,'simulateConflict')||!p||!p.published||p.version!==v.expectedVersion)throw new BusinessError('UPDATE_CONFLICT','Product changed; refresh and retry');
-      if(v.validUpdate!==true||!stockOK(v.newStock)||!dateOK(v.newSeasonStart)||!dateOK(v.newSeasonEnd)||v.newSeasonStart>v.newSeasonEnd)throw new BusinessError('UPDATE_CONFLICT','Invalid save data');
-      const status=avail(v.newStock,v.newSeasonStart,v.newSeasonEnd);
-      if(v.requestType==='order'&&avail(p.stock,p.seasonStart,p.seasonEnd)!=='AVAILABLE')throw new BusinessError('UPDATE_CONFLICT','Product no longer available');
-      Object.assign(p,{stock:v.newStock,seasonStart:v.newSeasonStart,seasonEnd:v.newSeasonEnd,availabilityStatus:status,version:p.version+1});
-      const out={saved:true,requestStatus:'ACCEPTED',newStock:p.stock,availabilityStatus:status,savedVersion:p.version};
-      s.requests[key(v.requestId)]={fingerprint:fingerprint(v),result:out};log(s,v,'SAVED',`version ${p.version}`);return out;
-    });}catch(e){if(e instanceof BusinessError)throw e;throw new BusinessError('SAVE_FAILED','Inventory save failed');}
+
+  'check-product-publication': (variables) => ({
+    published: variables.loadedProduct?.published === true,
+    rejectionReason: variables.loadedProduct?.published === true
+      ? ''
+      : 'Product not found or not published'
+  }),
+
+  // Validate the requested change before allowing the save task to run.
+  'stock-and-dates-validation': (variables) => {
+    const product = variables.loadedProduct;
+    let newStock = variables.requestedStock;
+    let seasonStart = variables.requestedStart;
+    let seasonEnd = variables.requestedEnd;
+    let reason = '';
+
+    if (variables.requestIdConflict) {
+      reason = 'Request ID already used for different data';
+    } else if (variables.missingRequestId) {
+      reason = 'Automated request requires a request ID';
+    } else if (!product || !product.published) {
+      reason = 'Product not published';
+    } else if (variables.requestType === 'order') {
+      newStock = product.stock - variables.orderQuantity;
+      seasonStart = product.seasonStart;
+      seasonEnd = product.seasonEnd;
+
+      if (!stockOK(variables.orderQuantity) || variables.orderQuantity === 0) {
+        reason = 'Order quantity must be a positive integer';
+      } else if (avail(product.stock, seasonStart, seasonEnd) !== 'AVAILABLE') {
+        reason = 'Product unavailable';
+      } else if (newStock < 0) {
+        reason = 'Insufficient stock';
+      }
+    } else if (variables.requestType === 'seasonal') {
+      newStock = product.stock;
+      seasonStart = product.seasonStart;
+      seasonEnd = product.seasonEnd;
+    }
+
+    if (!reason && (
+      !stockOK(newStock) ||
+      !dateOK(seasonStart) ||
+      !dateOK(seasonEnd) ||
+      seasonStart > seasonEnd
+    )) {
+      reason = 'Stock must be a non-negative integer and season dates must be valid and ordered';
+    }
+
+    return {
+      validUpdate: !reason,
+      rejectionReason: reason,
+      newStock: stockOK(newStock) ? newStock : null,
+      newSeasonStart: seasonStart ?? null,
+      newSeasonEnd: seasonEnd ?? null
+    };
   },
-  'report-update-conflict':v=>{try{audit(v,'UPDATE_NOT_CONFIRMED');}catch(e){console.error(e.message);}return {requestStatus:'NOT_CONFIRMED',rejectionReason:'Conflict or inventory save failure; refresh and retry'};},
-  'update-catalogue-availability':v=>tx(s=>{const p=getProduct(s,v);if(!p)throw Error('Product missing');p.catalogueAvailability=p.availabilityStatus;return {catalogueUpdated:true,catalogueAvailability:p.catalogueAvailability};}),
-  'send-order-result':v=>{
-    if(demo(v,'simulateNotificationFailure')||demo(v,'simulatePermanentNotificationFailure'))throw new BusinessError('NOTIFICATION_FAILED','Simulated notification failure');
-    const n=notification(v);tx(s=>{if(!s.notifications[key(n.notificationId)]){s.notifications[key(n.notificationId)]={...n,attemptsMade:1,delivered:true,status:'DELIVERED'};log(s,v,'SIMULATED_NOTIFICATION_DELIVERED');}});return {notificationDelivered:true,notificationId:n.notificationId};
+
+  'reject-update-and-return-reason': (variables) => {
+    audit(variables, 'REJECTED', variables.rejectionReason);
+    return rejectedResult(variables);
   },
-  'queue-notification-for-retry':async(v,j,publish)=>{
-    const n=notification(v);tx(s=>{if(!s.notifications[key(n.notificationId)]){s.notifications[key(n.notificationId)]={...n,attemptsMade:0,delivered:false,status:'PENDING'};log(s,v,'NOTIFICATION_QUEUED');}});
-    await publish('NotificationQueued',n.notificationId,n.notificationId,n);return {notificationQueued:true,notificationId:n.notificationId};
+
+  'send-validation-feedback-to-producer': (variables) => ({
+    validationFeedback: variables.rejectionReason,
+    requestStatus: 'CORRECTION_REQUIRED'
+  }),
+
+  'reject-automated-request-and-return-reason': (variables) => rejectedResult(variables),
+
+  'check-stock-and-season': (variables) => ({
+    availabilityStatus: avail(
+      variables.newStock,
+      variables.newSeasonStart,
+      variables.newSeasonEnd
+    )
+  }),
+
+  // Save once per request ID and reject a stale version of the product.
+  'save-stock-status-and-audit-entry': (variables) => {
+    try {
+      return transaction((store) => {
+        const previous = store.requests[key(variables.requestId)];
+        if (previous) {
+          if (previous.fingerprint !== fingerprint(variables)) {
+            throw new BusinessError('UPDATE_CONFLICT', 'Request ID reused');
+          }
+          return previous.result;
+        }
+
+        const product = getProduct(store, variables);
+        if (
+          simulationEnabled(variables, 'simulateConflict') ||
+          !product ||
+          !product.published ||
+          product.version !== variables.expectedVersion
+        ) {
+          throw new BusinessError('UPDATE_CONFLICT', 'Product changed; refresh and retry');
+        }
+
+        if (
+          variables.validUpdate !== true ||
+          !stockOK(variables.newStock) ||
+          !dateOK(variables.newSeasonStart) ||
+          !dateOK(variables.newSeasonEnd) ||
+          variables.newSeasonStart > variables.newSeasonEnd
+        ) {
+          throw new BusinessError('UPDATE_CONFLICT', 'Invalid save data');
+        }
+
+        const status = avail(
+          variables.newStock,
+          variables.newSeasonStart,
+          variables.newSeasonEnd
+        );
+
+        if (
+          variables.requestType === 'order' &&
+          avail(product.stock, product.seasonStart, product.seasonEnd) !== 'AVAILABLE'
+        ) {
+          throw new BusinessError('UPDATE_CONFLICT', 'Product no longer available');
+        }
+
+        Object.assign(product, {
+          stock: variables.newStock,
+          seasonStart: variables.newSeasonStart,
+          seasonEnd: variables.newSeasonEnd,
+          availabilityStatus: status,
+          version: product.version + 1
+        });
+
+        const outputVariables = {
+          saved: true,
+          requestStatus: 'ACCEPTED',
+          newStock: product.stock,
+          availabilityStatus: status,
+          savedVersion: product.version
+        };
+
+        store.requests[key(variables.requestId)] = {
+          fingerprint: fingerprint(variables),
+          result: outputVariables
+        };
+        log(store, variables, 'SAVED', `version ${product.version}`);
+        return outputVariables;
+      });
+    } catch (error) {
+      if (error instanceof BusinessError) {
+        throw error;
+      }
+      throw new BusinessError('SAVE_FAILED', 'Inventory save failed');
+    }
   },
-  'find-products-due-for-season-recheck':()=>{const day=today();return {dueProducts:Object.values(read().products).filter(p=>p.published&&p.availabilityStatus!==avail(p.stock,p.seasonStart,p.seasonEnd,day)).map(p=>({productId:p.productId,requestId:`season:${p.productId}:${day}:${p.version}`}))};},
-  'publish-seasonal-recheck-messages':async(v,j,publish)=>{for(const p of v.dueProducts||[])await publish('InventorySeasonCheckRequested',p.productId,p.requestId,p);return {seasonalMessagesPublished:(v.dueProducts||[]).length};},
-  'attempt-notification-delivery':v=>delivery(v,true),
-  'retry-notification-delivery':v=>delivery(v),
-  'record-notification-failure':v=>tx(s=>{const n=s.notifications[key(v.notificationId)];if(!n)throw Error('Missing notification');if(!n.delivered){n.status='MANUAL_FOLLOW_UP';log(s,n,'MANUAL_FOLLOW_UP');}return {manualFollowUp:!n.delivered};})
+
+  'report-update-conflict': (variables) => {
+    try {
+      audit(variables, 'UPDATE_NOT_CONFIRMED');
+    } catch (error) {
+      console.error(error.message);
+    }
+    return {
+      requestStatus: 'NOT_CONFIRMED',
+      rejectionReason: 'Conflict or inventory save failure; refresh and retry'
+    };
+  },
+
+  'update-catalogue-availability': (variables) => transaction((store) => {
+    const product = getProduct(store, variables);
+    if (!product) {
+      throw Error('Product missing');
+    }
+    product.catalogueAvailability = product.availabilityStatus;
+    return {
+      catalogueUpdated: true,
+      catalogueAvailability: product.catalogueAvailability
+    };
+  }),
+
+  // Notification delivery is recorded locally, not sent by email or SMS.
+  'send-order-result': (variables) => {
+    if (
+      simulationEnabled(variables, 'simulateNotificationFailure') ||
+      simulationEnabled(variables, 'simulatePermanentNotificationFailure')
+    ) {
+      throw new BusinessError('NOTIFICATION_FAILED', 'Simulated notification failure');
+    }
+
+    const notice = notification(variables);
+    transaction((store) => {
+      if (!store.notifications[key(notice.notificationId)]) {
+        store.notifications[key(notice.notificationId)] = {
+          ...notice,
+          attemptsMade: 1,
+          delivered: true,
+          status: 'DELIVERED'
+        };
+        log(store, variables, 'SIMULATED_NOTIFICATION_DELIVERED');
+      }
+    });
+    return { notificationDelivered: true, notificationId: notice.notificationId };
+  },
+
+  'queue-notification-for-retry': async (variables, job, publishMessage) => {
+    const notice = notification(variables);
+    transaction((store) => {
+      if (!store.notifications[key(notice.notificationId)]) {
+        store.notifications[key(notice.notificationId)] = {
+          ...notice,
+          attemptsMade: 0,
+          delivered: false,
+          status: 'PENDING'
+        };
+        log(store, variables, 'NOTIFICATION_QUEUED');
+      }
+    });
+
+    await publishMessage(
+      'NotificationQueued', notice.notificationId, notice.notificationId, notice
+    );
+    return { notificationQueued: true, notificationId: notice.notificationId };
+  },
+
+  // The scheduler publishes a separate message for each changed product.
+  'find-products-due-for-season-recheck': () => {
+    const day = today();
+    return {
+      dueProducts: Object.values(read().products)
+        .filter((product) => product.published && product.availabilityStatus !==
+          avail(product.stock, product.seasonStart, product.seasonEnd, day))
+        .map((product) => ({
+          productId: product.productId,
+          requestId: `season:${product.productId}:${day}:${product.version}`
+        }))
+    };
+  },
+
+  'publish-seasonal-recheck-messages': async (variables, job, publishMessage) => {
+    for (const product of variables.dueProducts || []) {
+      await publishMessage(
+        'InventorySeasonCheckRequested', product.productId, product.requestId, product
+      );
+    }
+    return { seasonalMessagesPublished: (variables.dueProducts || []).length };
+  },
+
+  'attempt-notification-delivery': (variables) => delivery(variables, true),
+  'retry-notification-delivery': (variables) => delivery(variables),
+
+  'record-notification-failure': (variables) => transaction((store) => {
+    const notice = store.notifications[key(variables.notificationId)];
+    if (!notice) {
+      throw Error('Missing notification');
+    }
+    if (!notice.delivered) {
+      notice.status = 'MANUAL_FOLLOW_UP';
+      log(store, notice, 'MANUAL_FOLLOW_UP');
+    }
+    return { manualFollowUp: !notice.delivered };
+  })
 };
-let token,expires=0,inflight;
-async function auth(){if(token&&Date.now()<expires-30000)return token;if(inflight)return inflight;
-  inflight=(async()=>{const body=new URLSearchParams({grant_type:'client_credentials',client_id:process.env.CAMUNDA_CLIENT_ID,client_secret:process.env.CAMUNDA_CLIENT_SECRET,audience:process.env.CAMUNDA_TOKEN_AUDIENCE||'zeebe.camunda.io'});const r=await fetch(process.env.CAMUNDA_OAUTH_URL||'https://login.cloud.camunda.io/oauth/token',{method:'POST',body,signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error(`OAuth HTTP ${r.status}`);const d=await r.json();token=d.access_token;expires=Date.now()+1000*(d.expires_in||300);return token;})();try{return await inflight;}finally{inflight=null;}}
-function base(){return process.env.CAMUNDA_REST_ADDRESS.replace(/\/+$/,'').replace(/\/v2$/,'')+'/v2';}
-async function post(p,b,retry=true){const r=await fetch(base()+p,{method:'POST',headers:{authorization:`Bearer ${await auth()}`,'content-type':'application/json'},body:JSON.stringify(b),signal:AbortSignal.timeout(20000)});if(r.status===401&&retry){token=null;return post(p,b,false);}const t=await r.text();if(!r.ok){const e=Error(`${p}: HTTP ${r.status} ${t.slice(0,500)}`);e.status=r.status;throw e;}return t?JSON.parse(t):{};}
-async function publish(name,correlationKey,messageId,variables){try{await post('/messages/publication',{name,correlationKey,messageId,timeToLive:300000,variables});}catch(e){if(e.status!==409)throw e;console.log('Message already buffered:',messageId);}}
-async function poll(type){while(true){try{const data=await post('/jobs/activation',{type,worker:'inventory-saas-worker',timeout:60000,maxJobsToActivate:1,requestTimeout:1000});for(const j of data.jobs||[]){const p=`/jobs/${encodeURIComponent(j.jobKey)}`;let variables;try{variables=await handlers[type](j.variables||{},j,publish);}catch(e){console.error(type,e.message);try{if(e instanceof BusinessError)await post(p+'/error',{errorCode:e.code,errorMessage:e.message});else await post(p+'/failure',{retries:Math.max(0,(j.retries??1)-1),errorMessage:e.message,retryBackOff:2000});}catch(report){console.error('Cannot report job failure:',report.message);}continue;}
-    try{await post(p+'/completion',{variables});console.log(`Completed ${type} (${j.jobKey})`);}catch(e){console.error('Completion not confirmed; job may be retried:',type,e.message);}}
-    if(!data.jobs?.length)await sleep(250);
-  }catch(e){console.error('Polling',type,e.message);await sleep(3000);}}}
-function seed(id,stock,start,end){if(!clean(id)||!stockOK(stock)||!dateOK(start)||!dateOK(end)||start>end)throw Error('Invalid seed arguments');return tx(s=>{if(s.products[key(id)])throw Error('Product already exists; no overwrite');const status=avail(stock,start,end);s.products[key(id)]={productId:id,published:true,stock,seasonStart:start,seasonEnd:end,availabilityStatus:status,catalogueAvailability:status,version:1};return s.products[key(id)];});}
-async function main(){const [cmd,...args]=process.argv.slice(2);if(cmd==='seed'){console.log(seed(args[0],args[1]===undefined?NaN:Number(args[1]),args[2],args[3]));return;}if(cmd==='inspect'){console.log(JSON.stringify(read(),null,2));return;}if(cmd==='types'){console.log(Object.keys(handlers).join('\n'));return;}
-  if(cmd==='order'||cmd==='seasonal'){const [productId,requestId,quantity]=args;if(!clean(productId)||!clean(requestId))throw Error('Provide product ID and unique request ID');const v={productId,requestId};if(cmd==='order'){v.quantity=Number(quantity);if(!stockOK(v.quantity)||v.quantity===0)throw Error('Positive integer quantity required');}await publish(cmd==='order'?'InventoryStockDecreaseRequested':'InventorySeasonCheckRequested',productId,requestId,v);console.log('Message published or already buffered:',requestId);return;}for(const k of ['CAMUNDA_CLIENT_ID','CAMUNDA_CLIENT_SECRET','CAMUNDA_REST_ADDRESS'])if(!process.env[k])throw Error(`Set ${k}`);await auth();console.log(`OAuth connected; polling ${Object.keys(handlers).length} job types at ${base()}`);await Promise.all(Object.keys(handlers).map(poll));}
-if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
-module.exports={handlers,seed,read,avail,dateOK,BusinessError};
+
+// OAuth token management
+let cachedToken;
+let tokenExpiresAt = 0;
+let tokenRequest;
+
+async function getAccessToken() {
+  if (cachedToken && Date.now() < tokenExpiresAt - 30_000) {
+    return cachedToken;
+  }
+  if (tokenRequest) {
+    return tokenRequest;
+  }
+
+  // All polling loops share one token request while a refresh is in progress.
+  tokenRequest = (async () => {
+    const body = new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: process.env.CAMUNDA_CLIENT_ID,
+      client_secret: process.env.CAMUNDA_CLIENT_SECRET,
+      audience: process.env.CAMUNDA_TOKEN_AUDIENCE || 'zeebe.camunda.io'
+    });
+
+    const response = await fetch(
+      process.env.CAMUNDA_OAUTH_URL || 'https://login.cloud.camunda.io/oauth/token',
+      { method: 'POST', body, signal: AbortSignal.timeout(15_000) }
+    );
+    if (!response.ok) {
+      throw Error(`OAuth HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    cachedToken = data.access_token;
+    tokenExpiresAt = Date.now() + 1000 * (data.expires_in || 300);
+    return cachedToken;
+  })();
+
+  try {
+    return await tokenRequest;
+  } finally {
+    tokenRequest = null;
+  }
+}
+
+// HTTP helpers
+function apiBase() {
+  return process.env.CAMUNDA_REST_ADDRESS
+    .replace(/\/+$/, '')
+    .replace(/\/v2$/, '') + '/v2';
+}
+
+async function post(endpoint, body, retryOn401 = true) {
+  const response = await fetch(apiBase() + endpoint, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${await getAccessToken()}`,
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  });
+
+  if (response.status === 401 && retryOn401) {
+    cachedToken = null;
+    return post(endpoint, body, false);
+  }
+
+  const responseText = await response.text();
+  if (!response.ok) {
+    const error = Error(`${endpoint}: HTTP ${response.status} ${responseText.slice(0, 500)}`);
+    error.status = response.status;
+    throw error;
+  }
+  return responseText ? JSON.parse(responseText) : {};
+}
+
+// Message publishing
+async function publish(name, correlationKey, messageId, variables) {
+  try {
+    await post('/messages/publication', {
+      name,
+      correlationKey,
+      messageId,
+      timeToLive: MESSAGE_TTL_MS,
+      variables
+    });
+  } catch (error) {
+    if (error.status !== 409) {
+      throw error;
+    }
+    console.log('Message already buffered:', messageId);
+  }
+}
+
+// Job activation, execution and completion
+async function poll(jobType) {
+  while (true) {
+    try {
+      const data = await post('/jobs/activation', {
+        type: jobType,
+        worker: WORKER_NAME,
+        timeout: JOB_TIMEOUT_MS,
+        maxJobsToActivate: 1,
+        requestTimeout: 1000
+      });
+
+      for (const job of data.jobs || []) {
+        const jobEndpoint = `/jobs/${encodeURIComponent(job.jobKey)}`;
+        let outputVariables;
+
+        try {
+          outputVariables = await handlers[jobType](job.variables || {}, job, publish);
+        } catch (error) {
+          console.error(jobType, error.message);
+          try {
+            if (error instanceof BusinessError) {
+              await post(jobEndpoint + '/error', {
+                errorCode: error.code,
+                errorMessage: error.message
+              });
+            } else {
+              await post(jobEndpoint + '/failure', {
+                retries: Math.max(0, (job.retries ?? 1) - 1),
+                errorMessage: error.message,
+                retryBackOff: 2000
+              });
+            }
+          } catch (reportError) {
+            console.error('Cannot report job failure:', reportError.message);
+          }
+          continue;
+        }
+
+        // A lost completion response does not mean the business action failed.
+        // Keep completion errors separate so a retry can use the saved result.
+        try {
+          await post(jobEndpoint + '/completion', { variables: outputVariables });
+          console.log(`Completed ${jobType} (${job.jobKey})`);
+        } catch (error) {
+          console.error('Completion not confirmed; job may be retried:', jobType, error.message);
+        }
+      }
+
+      if (!data.jobs?.length) {
+        await sleep(250);
+      }
+    } catch (error) {
+      console.error('Polling', jobType, error.message);
+      await sleep(3000);
+    }
+  }
+}
+
+// Local demonstration data
+function seed(id, stock, start, end) {
+  if (!clean(id) || !stockOK(stock) || !dateOK(start) || !dateOK(end) || start > end) {
+    throw Error('Invalid seed arguments');
+  }
+
+  return transaction((store) => {
+    if (store.products[key(id)]) {
+      throw Error('Product already exists; no overwrite');
+    }
+    const status = avail(stock, start, end);
+    store.products[key(id)] = {
+      productId: id,
+      published: true,
+      stock,
+      seasonStart: start,
+      seasonEnd: end,
+      availabilityStatus: status,
+      catalogueAvailability: status,
+      version: 1
+    };
+    return store.products[key(id)];
+  });
+}
+
+// Command-line entry point
+async function main() {
+  const [command, ...args] = process.argv.slice(2);
+
+  if (command === 'seed') {
+    console.log(seed(
+      args[0], args[1] === undefined ? NaN : Number(args[1]), args[2], args[3]
+    ));
+    return;
+  }
+  if (command === 'inspect') {
+    console.log(JSON.stringify(read(), null, 2));
+    return;
+  }
+  if (command === 'types') {
+    console.log(Object.keys(handlers).join('\n'));
+    return;
+  }
+
+  if (command === 'order' || command === 'seasonal') {
+    const [productId, requestId, quantity] = args;
+    if (!clean(productId) || !clean(requestId)) {
+      throw Error('Provide product ID and unique request ID');
+    }
+
+    const variables = { productId, requestId };
+    if (command === 'order') {
+      variables.quantity = Number(quantity);
+      if (!stockOK(variables.quantity) || variables.quantity === 0) {
+        throw Error('Positive integer quantity required');
+      }
+    }
+
+    await publish(
+      command === 'order' ? 'InventoryStockDecreaseRequested' : 'InventorySeasonCheckRequested',
+      productId,
+      requestId,
+      variables
+    );
+    console.log('Message published or already buffered:', requestId);
+    return;
+  }
+
+  for (const name of ['CAMUNDA_CLIENT_ID', 'CAMUNDA_CLIENT_SECRET', 'CAMUNDA_REST_ADDRESS']) {
+    if (!process.env[name]) {
+      throw Error(`Set ${name}`);
+    }
+  }
+
+  await getAccessToken();
+  console.log(`OAuth connected; polling ${Object.keys(handlers).length} job types at ${apiBase()}`);
+  await Promise.all(Object.keys(handlers).map(poll));
+}
+
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+// Public exports retained for the existing automated tests.
+module.exports = { handlers, seed, read, avail, dateOK, BusinessError };
