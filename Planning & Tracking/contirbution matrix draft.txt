@@ -1,7 +1,7 @@
 business process analysis ethan 40% rory 60%
-functionalities Rodrigo 100%
+functionalities Rodrigo 50% ethan 50%
 stakeholder analysis rory 60% zuhaib 40%
-traceability matrix ethan 100%
+traceability matrix ethan 50% rodrigo 100% 
 Strategic BPMN rory 30% ethan 10% Rodrigo 50% zuhaib 10%
 function 1 BPMN and relevant forms Rodrigo 100%
 function 2 BPMN and relevant forms zuhaib 100%
