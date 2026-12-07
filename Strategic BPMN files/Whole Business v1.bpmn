@@ -1,0 +1,389 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Web Modeler" exporterVersion="f127538" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.9.0">
+  <bpmn:collaboration id="Collaboration_09wfri1">
+    <bpmn:participant id="Participant_Market" name="Bristol Regional Food Network: Digital Marketplace" processRef="Process_Strategic" />
+    <bpmn:participant id="Participant_Cert" name="Certification Verification Service" />
+    <bpmn:participant id="Participant_Customers" name="Customers: households, community groups, restaurants &#38; cafes" />
+    <bpmn:participant id="Participant_Payment" name="Payment Service (sandbox)" />
+    <bpmn:participant id="Participant_Producers" name="Producers (40 local SMEs)" />
+    <bpmn:messageFlow id="M2" name="Product details &#38; stock updates" sourceRef="Participant_Producers" targetRef="Listing" />
+    <bpmn:messageFlow id="M6" name="Basket &#38; checkout" sourceRef="Participant_Customers" targetRef="CatchOrder" />
+    <bpmn:messageFlow id="M12" name="Payment result" sourceRef="Participant_Payment" targetRef="Order" />
+    <bpmn:messageFlow id="M3" name="Order notice (min. 48h)" sourceRef="Order" targetRef="Participant_Producers" />
+    <bpmn:messageFlow id="M11" name="Payment request" sourceRef="Order" targetRef="Participant_Payment" />
+    <bpmn:messageFlow id="M4" name="Payment statement" sourceRef="Settle" targetRef="Participant_Producers" />
+    <bpmn:messageFlow id="M5" name="Surplus, recipes, farm stories" sourceRef="Participant_Producers" targetRef="S3" />
+    <bpmn:messageFlow id="M1" name="Application &#38; certificates" sourceRef="Participant_Producers" targetRef="S1" />
+    <bpmn:messageFlow id="M10" name="Result" sourceRef="Participant_Cert" targetRef="Onb" />
+    <bpmn:messageFlow id="M9" name="Verify request" sourceRef="Onb" targetRef="Participant_Cert" />
+    <bpmn:messageFlow id="M7" name="Report" sourceRef="Participant_Customers" targetRef="S2" />
+    <bpmn:messageFlow id="M8" name="Safety notification" sourceRef="Incident" targetRef="Participant_Customers" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_Strategic" name="Strategic enterprise process" isExecutable="true">
+    <bpmn:laneSet id="LS1">
+      <bpmn:lane id="Lane_Admin" name="Network Administration">
+        <bpmn:flowNodeRef>S1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndInc</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Onb</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Incident</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Platform" name="Marketplace Platform &#38; Community Services">
+        <bpmn:flowNodeRef>CatchOrder</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GW</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndSettle</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndSustain</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S3</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndComm</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Listing</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Order</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Settle</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Sustain</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Community</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:subProcess id="Listing" name="[UC1] Product Listing &#38; Stock Management">
+      <bpmn:incoming>F2</bpmn:incoming>
+      <bpmn:outgoing>F3</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:intermediateCatchEvent id="CatchOrder" name="Customer order placed">
+      <bpmn:incoming>F3</bpmn:incoming>
+      <bpmn:outgoing>F4</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="CatchOrder_def" messageRef="Msg_Order" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:subProcess id="Order" name="[UC2] Order, Checkout &#38; Payment">
+      <bpmn:incoming>F4</bpmn:incoming>
+      <bpmn:outgoing>F5</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:parallelGateway id="GW">
+      <bpmn:incoming>F5</bpmn:incoming>
+      <bpmn:outgoing>F6</bpmn:outgoing>
+      <bpmn:outgoing>F8</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:subProcess id="Settle" name="Weekly Producer Settlement &#38; 5% Commission">
+      <bpmn:incoming>F6</bpmn:incoming>
+      <bpmn:outgoing>F7</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:endEvent id="EndSettle" name="Producers paid">
+      <bpmn:incoming>F7</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:subProcess id="Sustain" name="Food Miles &#38; Sustainability Reporting">
+      <bpmn:incoming>F8</bpmn:incoming>
+      <bpmn:outgoing>F9</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:endEvent id="EndSustain" name="Report produced">
+      <bpmn:incoming>F9</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:startEvent id="S3" name="Producer shares surplus or content">
+      <bpmn:outgoing>F10</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="S3_def" messageRef="Msg_Surplus" />
+    </bpmn:startEvent>
+    <bpmn:subProcess id="Community" name="Surplus Sales &#38; Food Education">
+      <bpmn:incoming>F10</bpmn:incoming>
+      <bpmn:outgoing>F11</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:endEvent id="EndComm" name="Community content live">
+      <bpmn:incoming>F11</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:startEvent id="S1" name="Producer applies">
+      <bpmn:outgoing>F1</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="S1_def" messageRef="Msg_Application" />
+    </bpmn:startEvent>
+    <bpmn:subProcess id="Onb" name="[UC1] Producer Onboarding &#38; Verification">
+      <bpmn:incoming>F1</bpmn:incoming>
+      <bpmn:outgoing>F2</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:startEvent id="S2" name="Quality concern reported">
+      <bpmn:outgoing>F12</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="S2_def" messageRef="Msg_Concern" />
+    </bpmn:startEvent>
+    <bpmn:subProcess id="Incident" name="[UC3] Food Quality Incident &#38; Traceability">
+      <bpmn:incoming>F12</bpmn:incoming>
+      <bpmn:outgoing>F13</bpmn:outgoing>
+    </bpmn:subProcess>
+    <bpmn:endEvent id="EndInc" name="Incident closed">
+      <bpmn:incoming>F13</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F2" sourceRef="Onb" targetRef="Listing" />
+    <bpmn:sequenceFlow id="F3" sourceRef="Listing" targetRef="CatchOrder" />
+    <bpmn:sequenceFlow id="F4" sourceRef="CatchOrder" targetRef="Order" />
+    <bpmn:sequenceFlow id="F5" sourceRef="Order" targetRef="GW" />
+    <bpmn:sequenceFlow id="F6" sourceRef="GW" targetRef="Settle" />
+    <bpmn:sequenceFlow id="F8" sourceRef="GW" targetRef="Sustain" />
+    <bpmn:sequenceFlow id="F7" sourceRef="Settle" targetRef="EndSettle" />
+    <bpmn:sequenceFlow id="F9" sourceRef="Sustain" targetRef="EndSustain" />
+    <bpmn:sequenceFlow id="F10" sourceRef="S3" targetRef="Community" />
+    <bpmn:sequenceFlow id="F11" sourceRef="Community" targetRef="EndComm" />
+    <bpmn:sequenceFlow id="F1" sourceRef="S1" targetRef="Onb" />
+    <bpmn:sequenceFlow id="F12" sourceRef="S2" targetRef="Incident" />
+    <bpmn:sequenceFlow id="F13" sourceRef="Incident" targetRef="EndInc" />
+  </bpmn:process>
+  <bpmn:message id="Msg_Order" name="Customer order placed">
+    <bpmn:extensionElements>
+      <zeebe:subscription correlationKey="=4455" />
+    </bpmn:extensionElements>
+  </bpmn:message>
+  <bpmn:message id="Msg_Surplus" name="Surplus or content shared" />
+  <bpmn:message id="Msg_Application" name="Producer application" />
+  <bpmn:message id="Msg_Concern" name="Quality concern" />
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_09wfri1">
+      <bpmndi:BPMNShape id="Participant_Market_di" bpmnElement="Participant_Market" isHorizontal="true">
+        <dc:Bounds x="-520" y="50" width="1280" height="360" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Platform_di" bpmnElement="Lane_Platform" isHorizontal="true">
+        <dc:Bounds x="-490" y="50" width="1250" height="230" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Admin_di" bpmnElement="Lane_Admin" isHorizontal="true">
+        <dc:Bounds x="-490" y="280" width="1250" height="130" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Listing_di" bpmnElement="Listing" isExpanded="false" bioc:stroke="#0d4372" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#0d4372">
+        <dc:Bounds x="-330" y="75" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CatchOrder_di" bpmnElement="CatchOrder">
+        <dc:Bounds x="-138" y="97" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-158" y="65" width="77" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Order_di" bpmnElement="Order" isExpanded="false" bioc:stroke="#831311" bioc:fill="#ffcdd2" color:background-color="#ffcdd2" color:border-color="#831311">
+        <dc:Bounds x="-60" y="75" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="GW_di" bpmnElement="GW">
+        <dc:Bounds x="122" y="97" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Settle_di" bpmnElement="Settle" isExpanded="false">
+        <dc:Bounds x="210" y="75" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndSettle_di" bpmnElement="EndSettle">
+        <dc:Bounds x="382" y="97" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="363" y="137" width="74" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Sustain_di" bpmnElement="Sustain" isExpanded="false">
+        <dc:Bounds x="170" y="185" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndSustain_di" bpmnElement="EndSustain">
+        <dc:Bounds x="352" y="207" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="329" y="247" width="82" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S3_di" bpmnElement="S3">
+        <dc:Bounds x="442" y="207" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="416" y="247" width="88" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Community_di" bpmnElement="Community" isExpanded="false">
+        <dc:Bounds x="510" y="185" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndComm_di" bpmnElement="EndComm">
+        <dc:Bounds x="682" y="207" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="653" y="247" width="95" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S1_di" bpmnElement="S1">
+        <dc:Bounds x="-448" y="327" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-456" y="367" width="83" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Onb_di" bpmnElement="Onb" isExpanded="false" bioc:stroke="#0d4372" bioc:fill="#bbdefb" color:background-color="#bbdefb" color:border-color="#0d4372">
+        <dc:Bounds x="-330" y="305" width="140" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S2_di" bpmnElement="S2">
+        <dc:Bounds x="-78" y="327" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-98" y="295" width="77" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Incident_di" bpmnElement="Incident" isExpanded="false" bioc:stroke="#205022" bioc:fill="#c8e6c9" color:background-color="#c8e6c9" color:border-color="#205022">
+        <dc:Bounds x="20" y="305" width="140" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndInc_di" bpmnElement="EndInc">
+        <dc:Bounds x="202" y="327" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="183" y="367" width="74" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2">
+        <di:waypoint x="-260" y="305" />
+        <di:waypoint x="-260" y="155" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3">
+        <di:waypoint x="-190" y="115" />
+        <di:waypoint x="-138" y="115" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4">
+        <di:waypoint x="-102" y="115" />
+        <di:waypoint x="-60" y="115" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F5_di" bpmnElement="F5">
+        <di:waypoint x="80" y="115" />
+        <di:waypoint x="122" y="115" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F6_di" bpmnElement="F6">
+        <di:waypoint x="158" y="115" />
+        <di:waypoint x="210" y="115" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F8_di" bpmnElement="F8">
+        <di:waypoint x="140" y="133" />
+        <di:waypoint x="140" y="225" />
+        <di:waypoint x="170" y="225" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F7_di" bpmnElement="F7">
+        <di:waypoint x="350" y="115" />
+        <di:waypoint x="382" y="115" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F9_di" bpmnElement="F9">
+        <di:waypoint x="310" y="225" />
+        <di:waypoint x="352" y="225" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F10_di" bpmnElement="F10">
+        <di:waypoint x="478" y="225" />
+        <di:waypoint x="510" y="225" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F11_di" bpmnElement="F11">
+        <di:waypoint x="650" y="225" />
+        <di:waypoint x="682" y="225" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
+        <di:waypoint x="-412" y="345" />
+        <di:waypoint x="-330" y="345" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F12_di" bpmnElement="F12">
+        <di:waypoint x="-42" y="345" />
+        <di:waypoint x="20" y="345" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F13_di" bpmnElement="F13">
+        <di:waypoint x="160" y="345" />
+        <di:waypoint x="202" y="345" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Participant_Cert_di" bpmnElement="Participant_Cert" isHorizontal="true">
+        <dc:Bounds x="-520" y="520" width="300" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Customers_di" bpmnElement="Participant_Customers" isHorizontal="true">
+        <dc:Bounds x="-190" y="520" width="480" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Payment_di" bpmnElement="Participant_Payment" isHorizontal="true">
+        <dc:Bounds x="320" y="520" width="300" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_1o7lgp0_di" bpmnElement="Participant_Producers" isHorizontal="true">
+        <dc:Bounds x="-520" y="-80" width="1280" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="M2_di" bpmnElement="M2">
+        <di:waypoint x="-290" y="-20" />
+        <di:waypoint x="-290" y="75" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-317" y="6" width="84" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M6_di" bpmnElement="M6">
+        <di:waypoint x="-120" y="520" />
+        <di:waypoint x="-120" y="133" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-173" y="317" width="45" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M12_di" bpmnElement="M12">
+        <di:waypoint x="370" y="520" />
+        <di:waypoint x="370" y="490" />
+        <di:waypoint x="5" y="490" />
+        <di:waypoint x="5" y="155" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="163" y="493" width="74" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M3_di" bpmnElement="M3">
+        <di:waypoint x="-20" y="75" />
+        <di:waypoint x="-20" y="-20" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-49" y="6" width="89" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M11_di" bpmnElement="M11">
+        <di:waypoint x="-25" y="155" />
+        <di:waypoint x="-25" y="470" />
+        <di:waypoint x="340" y="470" />
+        <di:waypoint x="340" y="520" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="168" y="453" width="84" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M4_di" bpmnElement="M4">
+        <di:waypoint x="280" y="75" />
+        <di:waypoint x="280" y="-20" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="285" y="6" width="49" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M5_di" bpmnElement="M5">
+        <di:waypoint x="460" y="-20" />
+        <di:waypoint x="460" y="207" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="449" y="76" width="82" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M1_di" bpmnElement="M1">
+        <di:waypoint x="-430" y="-20" />
+        <di:waypoint x="-430" y="327" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-423" y="144" width="65" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M10_di" bpmnElement="M10">
+        <di:waypoint x="-235" y="520" />
+        <di:waypoint x="-235" y="385" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-236" y="433" width="32" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M9_di" bpmnElement="M9">
+        <di:waypoint x="-285" y="385" />
+        <di:waypoint x="-285" y="520" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-314" y="413" width="68" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M7_di" bpmnElement="M7">
+        <di:waypoint x="-60" y="520" />
+        <di:waypoint x="-60" y="363" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="-97" y="433" width="34" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="M8_di" bpmnElement="M8">
+        <di:waypoint x="90" y="385" />
+        <di:waypoint x="90" y="520" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="46" y="413" width="87" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_0f2lxb5">
+    <bpmndi:BPMNPlane id="BPMNPlane_0w9ivpz" bpmnElement="Listing" />
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1t2jvxs">
+    <bpmndi:BPMNPlane id="BPMNPlane_0t0bdr6" bpmnElement="Order" />
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_03r1v1y">
+    <bpmndi:BPMNPlane id="BPMNPlane_0du1uvk" bpmnElement="Settle" />
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_06hsria">
+    <bpmndi:BPMNPlane id="BPMNPlane_1ehyc3z" bpmnElement="Sustain" />
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_0y8wo2o">
+    <bpmndi:BPMNPlane id="BPMNPlane_1tlzaef" bpmnElement="Community" />
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_0xq5t3p">
+    <bpmndi:BPMNPlane id="BPMNPlane_04jqp9w" bpmnElement="Onb" />
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1svs2bm">
+    <bpmndi:BPMNPlane id="BPMNPlane_0tocqoq" bpmnElement="Incident" />
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
