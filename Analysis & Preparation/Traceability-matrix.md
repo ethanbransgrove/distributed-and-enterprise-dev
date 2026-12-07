@@ -1,4 +1,4 @@
-# Traceability Matrix – Use Case 1
+# Traceability Matrix
 
 This matrix traces each i\* Strategic Dependency (SD) dependency and key Strategic Rationale (SR) element through the strategic BPMN and the operational BPMNs to its Camunda implementation.
 
