@@ -5,8 +5,11 @@ section are recorded as percentages, and the overall contribution is
 calculated across all 15 sections.
 
 Rodrigo Garrabou Socias - 23018284
+
 Ethan Bransgrove - 23079243
+
 Zuhaib Asif - 23039419
+
 Rory Foley - 23071664
 
 ## Contribution breakdown
