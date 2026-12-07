@@ -5,56 +5,24 @@ section are recorded as percentages, and the overall contribution is
 calculated across all 15 sections.
 
 ## Contribution breakdown
-
-  -----------------------------------------------------------------------------
-  Section                    Ethan           Rory         Zuhaib        Rodrigo
-  ----------------- -------------- -------------- -------------- --------------
-  Business process             40%            60%             0%             0%
-  analysis                                                       
-
-  Functionalities              50%             0%             0%            50%
-
-  Stakeholder                   0%            60%            40%             0%
-  analysis                                                       
-
-  Traceability                 50%             0%             0%            50%
-  matrix                                                         
-
-  Strategic BPMN               10%            30%            10%            50%
-
-  Function 1 BPMN               0%             0%             0%           100%
-  and relevant                                                   
-  forms                                                          
-
-  Function 2 BPMN               0%             0%           100%             0%
-  and relevant                                                   
-  forms                                                          
-
-  I\* dependency              100%             0%             0%             0%
-  model                                                          
-
-  I\* rational                  0%           100%             0%             0%
-  model                                                          
-
-  Sprint plan                   0%             0%           100%             0%
-
-  GitHub management            25%            25%            25%            25%
-
-  Ethical                       0%             0%             0%           100%
-  considerations                                                 
-
-  Legal                         0%           100%             0%             0%
-  considerations                                                 
-
-  Social                      100%             0%             0%             0%
-  considerations                                                 
-
-  Professional                  0%             0%           100%             0%
-  considerations                                                 
-
-  **Total               **25.00%**     **25.00%**     **25.00%**     **25.00%**
-  contribution**                                                 
-  -----------------------------------------------------------------------------
+| Section                            | Ethan      | Rory       | Zuhaib     | Rodrigo    |
+| ---------------------------------- | ---------- | ---------- | ---------- | ---------- |
+| Business process analysis          | 40%        | 60%        | 0%         | 0%         |
+| Functionalities                    | 50%        | 0%         | 0%         | 50%        |
+| Stakeholder analysis               | 0%         | 60%        | 40%        | 0%         |
+| Traceability matrix                | 50%        | 0%         | 0%         | 50%        |
+| Strategic BPMN                     | 10%        | 30%        | 10%        | 50%        |
+| Function 1 BPMN and relevant forms | 0%         | 0%         | 0%         | 100%       |
+| Function 2 BPMN and relevant forms | 0%         | 0%         | 100%       | 0%         |
+| I\* dependency model               | 100%       | 0%         | 0%         | 0%         |
+| I\* rational model                 | 0%         | 100%       | 0%         | 0%         |
+| Sprint plan                        | 0%         | 0%         | 100%       | 0%         |
+| GitHub management                  | 25%        | 25%        | 25%        | 25%        |
+| Ethical considerations             | 0%         | 0%         | 0%         | 100%       |
+| Legal considerations               | 0%         | 100%       | 0%         | 0%         |
+| Social considerations              | 100%       | 0%         | 0%         | 0%         |
+| Professional considerations        | 0%         | 0%         | 100%       | 0%         |
+| **Total contribution**             | **25.00%** | **25.00%** | **25.00%** | **25.00%** |
 
 ## Calculation
 
