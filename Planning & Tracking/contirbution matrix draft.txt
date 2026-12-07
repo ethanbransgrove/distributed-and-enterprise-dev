@@ -10,6 +10,6 @@ I* rational model rory 100%
 Sprint plan zuhaib 100%
 GitHub management ethan 25% rory 25% zuhaib 25% Rodrigo 25%
 ethical considerations Rodrigo 100%
-legal considerations ethan 100%
-social considerations rory 100% 
+legal considerations rory 100%
+social considerations ethan 100% 
 professional considerations zuhaib 100%
