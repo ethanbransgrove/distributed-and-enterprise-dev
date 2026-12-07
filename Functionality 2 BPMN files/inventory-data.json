@@ -3,12 +3,12 @@
     "id:P001": {
       "productId": "P001",
       "published": true,
-      "stock": 5,
+      "stock": 0,
       "seasonStart": "2026-11-13",
       "seasonEnd": "2027-01-21",
-      "availabilityStatus": "AVAILABLE",
-      "catalogueAvailability": "AVAILABLE",
-      "version": 11
+      "availabilityStatus": "UNAVAILABLE",
+      "catalogueAvailability": "UNAVAILABLE",
+      "version": 15
     }
   },
   "requests": {
@@ -110,6 +110,46 @@
         "newStock": 5,
         "availabilityStatus": "AVAILABLE",
         "savedVersion": 11
+      }
+    },
+    "id:ORDER-002": {
+      "fingerprint": "[\"order\",\"P001\",null,null,null,1]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 4,
+        "availabilityStatus": "AVAILABLE",
+        "savedVersion": 12
+      }
+    },
+    "id:ORDER-003": {
+      "fingerprint": "[\"order\",\"P001\",null,null,null,2]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 2,
+        "availabilityStatus": "AVAILABLE",
+        "savedVersion": 13
+      }
+    },
+    "id:ORDER-1796644678": {
+      "fingerprint": "[\"order\",\"P001\",null,null,null,1]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 1,
+        "availabilityStatus": "AVAILABLE",
+        "savedVersion": 14
+      }
+    },
+    "id:ORDER-004": {
+      "fingerprint": "[\"order\",\"P001\",null,null,null,1]",
+      "result": {
+        "saved": true,
+        "requestStatus": "ACCEPTED",
+        "newStock": 0,
+        "availabilityStatus": "UNAVAILABLE",
+        "savedVersion": 15
       }
     }
   },
@@ -295,6 +335,62 @@
       "productId": "P001",
       "event": "SIMULATED_NOTIFICATION_DELIVERED",
       "detail": ""
+    },
+    {
+      "at": "2026-12-07T11:51:48.435Z",
+      "requestId": "ORDER-002",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 12"
+    },
+    {
+      "at": "2026-12-07T11:51:48.558Z",
+      "requestId": "ORDER-002",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-07T11:51:49.033Z",
+      "requestId": "ORDER-003",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 13"
+    },
+    {
+      "at": "2026-12-07T11:51:49.230Z",
+      "requestId": "ORDER-003",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-07T11:58:01.282Z",
+      "requestId": "ORDER-1796644678",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 14"
+    },
+    {
+      "at": "2026-12-07T11:58:01.432Z",
+      "requestId": "ORDER-1796644678",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-07T11:59:23.331Z",
+      "requestId": "ORDER-004",
+      "productId": "P001",
+      "event": "SAVED",
+      "detail": "version 15"
+    },
+    {
+      "at": "2026-12-07T11:59:23.535Z",
+      "requestId": "ORDER-004",
+      "productId": "P001",
+      "event": "SIMULATED_NOTIFICATION_DELIVERED",
+      "detail": ""
     }
   ],
   "notifications": {
@@ -422,6 +518,58 @@
       "requestType": "seasonal",
       "availabilityStatus": "AVAILABLE",
       "stock": 5,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:ORDER-002": {
+      "notificationId": "notice:ORDER-002",
+      "requestId": "ORDER-002",
+      "productId": "P001",
+      "requestType": "order",
+      "availabilityStatus": "AVAILABLE",
+      "stock": 4,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:ORDER-003": {
+      "notificationId": "notice:ORDER-003",
+      "requestId": "ORDER-003",
+      "productId": "P001",
+      "requestType": "order",
+      "availabilityStatus": "AVAILABLE",
+      "stock": 2,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:ORDER-1796644678": {
+      "notificationId": "notice:ORDER-1796644678",
+      "requestId": "ORDER-1796644678",
+      "productId": "P001",
+      "requestType": "order",
+      "availabilityStatus": "AVAILABLE",
+      "stock": 1,
+      "simulateNotificationFailure": false,
+      "simulatePermanentNotificationFailure": false,
+      "attemptsMade": 1,
+      "delivered": true,
+      "status": "DELIVERED"
+    },
+    "id:notice:ORDER-004": {
+      "notificationId": "notice:ORDER-004",
+      "requestId": "ORDER-004",
+      "productId": "P001",
+      "requestType": "order",
+      "availabilityStatus": "UNAVAILABLE",
+      "stock": 0,
       "simulateNotificationFailure": false,
       "simulatePermanentNotificationFailure": false,
       "attemptsMade": 1,
