@@ -3,6 +3,7 @@
 Each section is weighted equally. Individual contributions within each
 section are recorded as percentages, and the overall contribution is
 calculated across all 15 sections.
+
 Rodrigo Garrabou Socias - 23018284
 Ethan Bransgrove - 23079243
 Zuhaib Asif - 23039419
