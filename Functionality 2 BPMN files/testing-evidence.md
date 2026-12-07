@@ -140,7 +140,30 @@ Although all planned scenarios passed within their defined scope, the following 
 
 API credentials and raw runtime inventory files should remain outside version control. Only reviewed, group-owned testing evidence should be committed.
 
-## 5. Conclusion
+## 5. Regression testing — 6 December 2026
+
+The inventory worker and automated test file were reorganised
+to improve readability. The revised code was tested locally on
+UWE csctcloud using Node.js v18.19.1.
+
+An initial run identified a typing error: `DataTransfer` had
+been entered instead of `Date` in the `today()` function.
+After correcting it, all 16 automated tests passed.
+
+- Tests: 16
+- Passed: 16
+- Failed: 0
+- Skipped: 0
+
+Command used:
+`node --test inventory-worker.test.js`
+
+These results confirm that the scenarios covered by the local
+tests pass after the readability changes. This run did not
+connect to Camunda. Live execution of the revised worker
+remains to be verified.
+
+## 6. Conclusion
 
 Testing demonstrated that the Functionality 2 worker can process producer inventory updates, calculate availability based on stock and seasonal dates, reject invalid requests, deduct stock following orders and recover from simulated notification failures.
 
