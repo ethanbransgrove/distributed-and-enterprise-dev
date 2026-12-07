@@ -45,20 +45,3 @@ This matrix traces each i\* Strategic Dependency (SD) dependency and key Strateg
 | ID | i\* element (type) · actors | Strategic BPMN | Operational BPMN | Camunda implementation |
 |---|---|---|---|---|
 | T26 | **Access accurate and available local products** (goal) / **Published product and availability information** (resource) · Customer → Product catalogue service | *Provide marketplace browsing, search and engage customer*; message flow *Browse, search and purchase requests* from *Customers and Community Buyers* | Not modelled: customer browsing is outside Use Case 1 | Supplied by T9, T10 and T17 (verified badge, publication and catalogue availability); the customer-facing implementation is planned for Task 2 |
-
----
-
-## SR goals and where they are achieved
-
-| SR actor | Top-level goal | Achieved by |
-|---|---|---|
-| Producer | Make products available for sale on the marketplace | T1, T3, T8, T12, T13, T15 |
-| Marketplace Platform | Coordinate product listing and validation | T1–T5, T8, T10 |
-| Marketplace Administrator | Resolve product listing and publication issues | T7, T11, T14 |
-| Organic Certification Verification Service | Provide reliable organic certification verification | T4–T6 |
-| Product Catalogue Service | Maintain an accurate and accessible product catalogue | T9, T10, T17 |
-| Inventory Service | Maintain accurate product inventory and availablity | T16–T22 |
-| Seasonal Scheduler | Maintain accurate seasonal product availability | T18 |
-| Notification Service | Deliver reliable notifications | T23–T25 |
-| Customer Ordering Process | Process customer orders accurately | T19–T21, T23 |
-| Customer | Access accurate and available local products | T26 |
